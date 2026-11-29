@@ -1,0 +1,24 @@
+@page "/logout"
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+@rendermode InteractiveServer
+
+@code {
+    private bool hasRendered = false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!hasRendered)
+        {
+            hasRendered = true;
+            try
+            {
+                await JSRuntime.InvokeAsync<object>("window.milkTea.logout");
+            }
+            catch { }
+            
+            NavigationManager.NavigateTo("/home", true);
+        }
+        await base.OnAfterRenderAsync(firstRender);
+    }
+}

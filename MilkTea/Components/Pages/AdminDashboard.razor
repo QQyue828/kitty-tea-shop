@@ -1,0 +1,258 @@
+@page "/admin"
+@attribute [Authorize(Policy = "Admin")]
+@using MilkTea.Models
+@inject OrderService OrderService
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
+@rendermode InteractiveServer
+
+<PageTitle>管理后台 - 仪表盘</PageTitle>
+
+<div class="admin-page" style="background-color: #fff0f5; min-height: 100vh; padding-bottom: 50px;">
+    <!-- 顶部粉嫩装饰条 -->
+    <div style="height: 6px; background: linear-gradient(90deg, #ff9a9e, #ff6b81, #fad0c4);"></div>
+
+    <!-- 页面头部 -->
+    <div class="container pt-4 pb-3">
+        <h1 style="color: #ff6b81; font-weight: bold;">📊 数据仪表盘</h1>
+    </div>
+
+    <div class="container">
+        <!-- KPI 四卡片 -->
+        <div class="row mb-4 g-3">
+            <div class="col-md-3 mb-3">
+                <div class="card border-0 shadow-sm rounded-4 p-3 h-100" style="background: white;">
+                    <div class="d-flex align-items-center gap-3">
+                        <div style="background: #ffe3e8; width: 50px; height: 50px; display: flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 24px; color: #ff6b81;">💰</div>
+                        <div>
+                            <div class="fw-bold fs-4" style="color: #333;">¥@dashboard.TodaySales.ToString("F2")</div>
+                            <div class="text-muted small">今日销售额</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 mb-3">
+                <div class="card border-0 shadow-sm rounded-4 p-3 h-100" style="background: white;">
+                    <div class="d-flex align-items-center gap-3">
+                        <div style="background: #fff3cd; width: 50px; height: 50px; display: flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 24px; color: #ffc107;">📋</div>
+                        <div>
+                            <div class="fw-bold fs-4" style="color: #333;">@dashboard.TodayOrders</div>
+                            <div class="text-muted small">今日订单数</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 mb-3">
+                <div class="card border-0 shadow-sm rounded-4 p-3 h-100" style="background: white;">
+                    <div class="d-flex align-items-center gap-3">
+                        <div style="background: #e8d5f5; width: 50px; height: 50px; display: flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 24px; color: #6f42c1;">📈</div>
+                        <div>
+                            <div class="fw-bold fs-4" style="color: #333;">¥@dashboard.MonthSales.ToString("F2")</div>
+                            <div class="text-muted small">本月销售额</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 mb-3">
+                <div class="card border-0 shadow-sm rounded-4 p-3 h-100" style="background: white;">
+                    <div class="d-flex align-items-center gap-3">
+                        <div style="background: #f8d7da; width: 50px; height: 50px; display: flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 24px; color: #dc3545;">⚠️</div>
+                        <div>
+                            <div class="fw-bold fs-4" style="color: #333;">@dashboard.LowStockCount</div>
+                            <div class="text-muted small">库存预警数量</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 图表区域 -->
+        <div class="row mb-4 g-3">
+            <!-- 左侧：折线图 -->
+            <div class="col-lg-6 mb-4">
+                <div class="card border-0 shadow-sm rounded-4 p-3" style="background: white;">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h5 class="fw-bold m-0" style="color: #ff6b81;">📈 近7日销售额趋势</h5>
+                    </div>
+                    <div style="height: 280px; width: 100%;">
+                        @if (salesStatistics.Any())
+                        {
+                            @SalesChartSvg
+                        }
+                        else
+                        {
+                            <div class="d-flex align-items-center justify-content-center h-100 text-muted">
+                                <span>暂无近7日销售数据，请先产生订单。</span>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右侧：排行榜 -->
+            <div class="col-lg-6 mb-4">
+                <div class="card border-0 shadow-sm rounded-4 p-3" style="background: white;">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h5 class="fw-bold m-0" style="color: #ff6b81;">🏆 热门饮品排行榜</h5>
+                    </div>
+                    <div class="d-flex flex-column gap-2">
+                        @if (topDrinks.Any())
+                        {
+                            @foreach (var (item, index) in topDrinks.Select((item, i) => (item, i)))
+                            {
+                                <div class="d-flex align-items-center p-2 rounded-3" style="background: #fff5f7;">
+                                    <div style="width: 30px; text-align: center; font-weight: bold; color: #ff6b81; font-size: 1.2rem;">@GetRankIcon(index)</div>
+                                    <div class="flex-grow-1 mx-3 fw-bold text-dark">@item.DrinkName</div>
+                                    <div class="text-muted small me-3">@item.SalesCount 杯</div>
+                                    <div class="text-danger fw-bold">¥@item.SalesAmount.ToString("F2")</div>
+                                </div>
+                            }
+                        }
+                        else
+                        {
+                            <div class="text-center py-4 text-muted">暂无饮品销量数据</div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 待处理订单 -->
+        <div class="card border-0 shadow-sm rounded-4 p-3" style="background: white;">
+            <div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2">
+                <h5 class="fw-bold m-0" style="color: #ff6b81;">📋 待处理订单</h5>
+                <span class="badge rounded-pill" style="background-color: #ff6b81; color: white; padding: 0.5rem 1rem;">@pendingOrders.Count</span>
+            </div>
+
+            @if (pendingOrders.Any())
+            {
+                <div class="d-flex flex-column gap-3">
+                    @foreach (var order in pendingOrders.Take(5))
+                    {
+                        <div class="p-3 rounded-3 border d-flex justify-content-between align-items-center" style="border-color: #fce4ec !important;">
+                            <div>
+                                <div class="text-muted small">@order.CreatedAt.ToString("yyyy-MM-dd HH:mm")</div>
+                                <div class="fw-bold text-dark">#@order.OrderNumber</div>
+                                <div class="small text-secondary">
+                                    @string.Join(", ", order.Items.Select(i => $"{i.Drink?.Name} x{i.Quantity}"))
+                                </div>
+                                <div class="text-danger fw-bold mt-1">¥@order.TotalAmount.ToString("F2")</div>
+                            </div>
+                            <a href="/admin/order/@order.Id" class="btn btn-danger rounded-pill px-4 text-white text-decoration-none" style="background-color: #ff6b81; border-color: #ff6b81;">
+                                去处理
+                            </a>
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="text-center py-5" style="color: #ccc;">
+                    <div style="font-size: 3rem; margin-bottom: 0.5rem;">🎉</div>
+                    <div style="color: #888;">暂无待处理订单</div>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private Models.DashboardSummary dashboard = new();
+    private List<Models.DrinkSalesStatistic> topDrinks = [];
+    private List<Models.Order> pendingOrders = [];
+    private List<Models.SalesStatistic> salesStatistics = [];
+
+    // 计算最大值用于图表比例
+    private decimal maxSales => salesStatistics.Any() ? salesStatistics.Max(s => s.TotalSales) : 1000;
+
+    private List<(int X, int Y, string Label)> chartPoints = [];
+    private string linePoints => string.Join(" ", chartPoints.Select(p => $"{p.X},{p.Y}"));
+    private string areaPoints => $"50,220 {linePoints} 480,220";
+
+    protected override async Task OnInitializedAsync()
+    {
+        dashboard = await OrderService.GetDashboardSummary();
+        topDrinks = await OrderService.GetTopDrinks(5);
+        pendingOrders = await OrderService.GetOrders(status: Models.OrderStatus.Pending);
+
+        // 获取过去7天的销售数据 (查7天，加上当天)
+        var endDate = DateTime.Now;
+        var startDate = endDate.AddDays(-7);
+        salesStatistics = await OrderService.GetSalesStatistics(startDate, endDate);
+
+        GenerateChartPoints();
+    }
+
+    private void GenerateChartPoints()
+    {
+        var points = new List<(int X, int Y, string Label)>();
+
+        if (!salesStatistics.Any()) return;
+
+        var startX = 50;
+        // 计算每个点之间的间距
+        var stepX = salesStatistics.Count > 1 ? (480 - 50) / (salesStatistics.Count - 1) : 0;
+
+        for (int i = 0; i < salesStatistics.Count; i++)
+        {
+            var x = startX + i * stepX;
+            // 防止除0，限制最小高度
+            var y = 220 - (int)((salesStatistics[i].TotalSales / maxSales) * 190);
+            points.Add((x, Math.Max(30, y), salesStatistics[i].Date.ToString("MM-dd")));
+        }
+
+        chartPoints = points;
+    }
+
+    private string GetRankIcon(int index) => index switch
+    {
+        0 => "🥇",
+        1 => "🥈",
+        2 => "🥉",
+        _ => $"{index + 1}"
+    };
+
+    private MarkupString SalesChartSvg
+    {
+        get
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("<svg width=\"100%\" height=\"100%\" viewBox=\"0 0 500 250\" preserveAspectRatio=\"xMidYMid meet\">");
+            sb.AppendLine("    <defs>");
+            sb.AppendLine("        <linearGradient id=\"salesGradient\" x1=\"0%\" y1=\"0%\" x2=\"0%\" y2=\"100%\">");
+            sb.AppendLine("            <stop offset=\"0%\" style=\"stop-color:#ff9a9e;stop-opacity:0.5\" />");
+            sb.AppendLine("            <stop offset=\"100%\" style=\"stop-color:#ff9a9e;stop-opacity:0.05\" />");
+            sb.AppendLine("        </linearGradient>");
+            sb.AppendLine("    </defs>");
+
+            // 背景
+            sb.AppendLine("    <rect x=\"0\" y=\"0\" width=\"500\" height=\"250\" fill=\"#fff\" rx=\"8\" />");
+
+            // 网格线 (5条)
+            for (int i = 0; i <= 5; i++)
+            {
+                var y = 30 + i * 44;
+                var val = (maxSales - (maxSales / 5 * i)).ToString("F2");
+                sb.AppendLine($"    <line x1=\"50\" y1=\"{y}\" x2=\"480\" y2=\"{y}\" stroke=\"#f0f0f0\" stroke-width=\"1\" />");
+                sb.AppendLine($"    <text x=\"45\" y=\"{y + 5}\" style=\"text-anchor:end;font-size:10px;fill:#999;\">{val}</text>");
+            }
+
+            // 面积填充 + 粉色折线
+            if (chartPoints.Any())
+            {
+                sb.AppendLine($"    <polyline points=\"{areaPoints}\" fill=\"url(#salesGradient)\" stroke=\"#ff9a9e\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\" />");
+                sb.AppendLine($"    <polyline points=\"{linePoints}\" fill=\"none\" stroke=\"#ff6b6b\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\" />");
+
+                // 圆点和标签
+                foreach (var (point, index) in chartPoints.Select((p, i) => (p, i)))
+                {
+                    sb.AppendLine($"    <circle cx=\"{point.X}\" cy=\"{point.Y}\" r=\"6\" fill=\"white\" stroke=\"#ff6b6b\" stroke-width=\"2\" />");
+                    sb.AppendLine($"    <text x=\"{point.X}\" y=\"240\" style=\"text-anchor:middle;font-size:10px;fill:#666;\">{point.Label}</text>");
+                }
+            }
+
+            sb.AppendLine("</svg>");
+            return new MarkupString(sb.ToString());
+        }
+    }
+}

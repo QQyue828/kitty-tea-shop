@@ -1,0 +1,159 @@
+@page "/cart"
+@rendermode InteractiveServer
+@inject CartService CartService
+@inject DrinkService DrinkService
+@inject UserService UserService
+@inject NavigationManager NavigationManager
+
+<PageTitle>购物车</PageTitle>
+
+<div class="cart-page">
+    <div class="cart-container">
+        <h1 class="cart-title">购物车</h1>
+
+        @if (CartService.GetTotalCount() > 0)
+        {
+            <div class="cart-content">
+                <!-- 左侧商品列表 -->
+                <div class="cart-items-section">
+                    <div class="cart-table-header">
+                        <span class="col-product">商品信息</span>
+                        <span class="col-price">单价</span>
+                        <span class="col-quantity">数量</span>
+                        <span class="col-subtotal">小计</span>
+                        <span class="col-action">操作</span>
+                    </div>
+
+                    @foreach (var item in CartService.GetCart().Items)
+                    {
+                        <div class="cart-item">
+                            <div class="col-product">
+                                <img src="@(item.Drink?.ImageUrl ?? "/images/drinks/default.png")" alt="@item.DrinkName" onerror="this.src='/images/drinks/default.png'" />
+                                <div class="product-info">
+                                    <span class="product-name">@item.DrinkName</span>
+                                    <span class="product-spec">@item.DrinkSpec · @item.SugarLevel · @item.Temperature</span>
+                                    @if (item.ToppingIds.Any())
+                                    {
+                                        <span class="product-topping">加料: @GetToppingNames(item.ToppingIds)</span>
+                                    }
+                                </div>
+                            </div>
+                            <div class="col-price">
+                                <span class="price">¥@item.Price.ToString("F2")</span>
+                            </div>
+                            <div class="col-quantity">
+                                <div class="quantity-control">
+                                    <button class="qty-btn" @onclick="() => UpdateQty(item.Id, item.Quantity - 1)">-</button>
+                                    <input type="text" class="qty-input" value="@item.Quantity" readonly />
+                                    <button class="qty-btn" @onclick="() => UpdateQty(item.Id, item.Quantity + 1)">+</button>
+                                </div>
+                            </div>
+                            <div class="col-subtotal">
+                                <span class="subtotal">¥@GetItemTotal(item).ToString("F2")</span>
+                            </div>
+                            <div class="col-action">
+                                <button class="delete-btn" @onclick="() => CartService.RemoveFromCart(item.Id)">删除</button>
+                            </div>
+                        </div>
+                    }
+                </div>
+
+                <!-- 右侧订单摘要 -->
+                <div class="cart-summary">
+                    <h3>订单摘要</h3>
+                    <div class="summary-row">
+                        <span>商品总数</span>
+                        <span>@CartService.GetTotalCount() 件</span>
+                    </div>
+                    <div class="summary-row">
+                        <span>商品总价</span>
+                        <span>¥@CartService.GetTotalAmount(toppings).ToString("F2")</span>
+                    </div>
+                    <div class="summary-row">
+                        <span>运费</span>
+                        <span>¥0.00</span>
+                    </div>
+
+                    @if (currentUser != null)
+                    {
+                        var discount = UserService.GetDiscount(currentUser);
+                        if (discount < 1)
+                        {
+                            <div class="summary-row">
+                                <span>会员折扣 (@currentUser.MemberLevel)</span>
+                                <span>-¥@Math.Round(CartService.GetTotalAmount(toppings) * (1 - discount), 2).ToString("F2")</span>
+                            </div>
+                        }
+                    }
+
+                    <div class="summary-divider"></div>
+
+                    <div class="summary-row total-row">
+                        <span>订单总计</span>
+                        <span class="total-price">¥@totalAmount.ToString("F2")</span>
+                    </div>
+
+                    <div class="coupon-row">
+                        <input type="text" class="coupon-input" placeholder="请输入优惠券码" @bind="couponCode" />
+                        <button class="coupon-btn" @onclick="ApplyCoupon">应用</button>
+                    </div>
+
+                    <button class="checkout-btn" @onclick="Checkout">结算</button>
+                    <a href="/home" class="continue-shopping">继续购物</a>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="empty-cart">
+                <div class="empty-icon">🛒</div>
+                <p>购物车为空</p>
+                <a href="/home" class="go-shop-btn">去选购</a>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private Models.Cart cart = new();
+    private List<Models.Topping> toppings = [];
+    private Models.User? currentUser;
+    private string couponCode = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        cart = CartService.GetCart();
+        toppings = await DrinkService.GetToppings();
+        currentUser = await UserService.GetCurrentUser();
+    }
+
+    private decimal GetItemTotal(Models.CartItem item)
+    {
+        return item.GetTotalPrice(toppings);
+    }
+
+    private void UpdateQty(int itemId, int quantity)
+    {
+        CartService.UpdateQuantity(itemId, quantity);
+        cart = CartService.GetCart(); // 重新获取最新数据
+        StateHasChanged();
+    }
+
+    private string GetToppingNames(List<int> toppingIds)
+    {
+        var names = toppingIds.Select(id => toppings.FirstOrDefault(t => t.Id == id)?.Name).Where(n => n != null);
+        return string.Join(", ", names) ?? "无";
+    }
+
+    private decimal totalAmount => CartService.GetTotalAmount(toppings);
+
+    private void Checkout()
+    {
+        NavigationManager.NavigateTo("/checkout");
+    }
+
+    private void ApplyCoupon()
+    {
+        // 优惠券功能待实现
+    }
+}

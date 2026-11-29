@@ -1,0 +1,156 @@
+@page "/admin/toppings"
+@attribute [Authorize(Policy = "Admin")]
+@inject DrinkService DrinkService
+@rendermode InteractiveServer
+<PageTitle>加料管理</PageTitle>
+
+<div class="container mt-4">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-4 mb-4">
+        <h1>🧋 加料管理</h1>
+        <div class="d-flex align-items-center gap-2">
+            <div class="input-group input-group-sm" style="width: 250px;">
+                <span class="input-group-text"><i class="fas fa-search"></i></span>
+                <input type="text" class="form-control" placeholder="搜索加料名称" @bind="searchText" />
+            </div>
+            <button class="btn btn-sm btn-primary" @onclick="ShowAddModal">
+                <i class="fas fa-plus"></i> 新增
+            </button>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover table-sm mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>名称</th>
+                            <th>价格</th>
+                            <th>状态</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var topping in filteredToppings)
+                        {
+                            <tr>
+                                <td class="font-weight-500">@topping.Name</td>
+                                <td>¥@topping.Price.ToString("F2")</td>
+                                <td><span class="badge @(topping.IsActive ? "bg-success" : "bg-danger")">@(topping.IsActive ? "启用" : "禁用")</span></td>
+                                <td>
+                                    <button class="btn btn-sm btn-outline-primary" @onclick="() => EditTopping(topping)">编辑</button>
+                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteTopping(topping.Id)">删除</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+
+                @if (!filteredToppings.Any())
+                {
+                    <div class="text-center py-8 text-gray-400">
+                        <div class="text-4xl mb-2">🧋</div>
+                        <div>暂无加料</div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    @if (showModal)
+    {
+        <div class="modal show" style="display: block;" @onclick:stopPropagation>
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">@(editingTopping != null ? "编辑加料" : "添加加料")</h5>
+                        <button class="btn-close" @onclick="CloseModal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <form>
+                            <div class="form-group mb-3">
+                                <label>名称</label>
+                                <input type="text" class="form-control" @bind="toppingForm.Name" />
+                            </div>
+                            <div class="form-group mb-3">
+                                <label>价格</label>
+                                <input type="number" class="form-control" @bind="toppingForm.Price" step="0.01" />
+                            </div>
+                            <div class="form-group">
+                                <label>
+                                    <input type="checkbox" @bind="toppingForm.IsActive" /> 启用状态
+                                </label>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="modal-footer">
+                        <button class="btn btn-secondary" @onclick="CloseModal">取消</button>
+                        <button class="btn btn-primary" @onclick="SaveTopping">保存</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Models.Topping> toppings = [];
+    private bool showModal = false;
+    private Models.Topping? editingTopping;
+    private Models.Topping toppingForm = new();
+    private string searchText = "";
+
+    private List<Models.Topping> filteredToppings => toppings.Where(t =>
+        string.IsNullOrEmpty(searchText) || t.Name.Contains(searchText, StringComparison.OrdinalIgnoreCase)
+    ).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        toppings = await DrinkService.GetToppings();
+    }
+
+    private void ShowAddModal()
+    {
+        editingTopping = null;
+        toppingForm = new Models.Topping { IsActive = true };
+        showModal = true;
+    }
+
+    private void EditTopping(Models.Topping topping)
+    {
+        editingTopping = topping;
+        toppingForm = new Models.Topping
+        {
+            Id = topping.Id,
+            Name = topping.Name,
+            Price = topping.Price,
+            IsActive = topping.IsActive
+        };
+        showModal = true;
+    }
+
+    private void CloseModal()
+    {
+        showModal = false;
+    }
+
+    private async void SaveTopping()
+    {
+        if (editingTopping != null)
+        {
+            await DrinkService.UpdateTopping(toppingForm);
+        }
+        else
+        {
+            await DrinkService.AddTopping(toppingForm);
+        }
+        toppings = await DrinkService.GetToppings();
+        CloseModal();
+    }
+
+    private async void DeleteTopping(int id)
+    {
+        await DrinkService.DeleteTopping(id);
+        toppings = await DrinkService.GetToppings();
+    }
+}

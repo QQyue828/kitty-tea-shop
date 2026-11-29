@@ -1,0 +1,181 @@
+@page "/drink/{Id}"
+@rendermode InteractiveServer
+@inject DrinkService DrinkService
+@inject CartService CartService
+@inject UserService UserService
+@inject NavigationManager NavigationManager
+
+<PageTitle>@drink?.Name</PageTitle>
+
+<div class="container mt-4">
+    @if (drink != null)
+    {
+        <div class="row">
+            <div class="col-md-6">
+                <img src="@drink.ImageUrl" class="img-fluid rounded" alt="@drink.Name" />
+            </div>
+            <div class="col-md-6">
+                <h1>@drink.Name</h1>
+                <p class="text-muted">@drink.Category?.Name</p>
+                <p>@drink.Description</p>
+                <p class="text-primary display-4">¥@currentPrice</p>
+
+                <div class="mb-3">
+                    <h4>规格</h4>
+                    <div class="btn-group">
+                        @foreach (var spec in drink.Specs)
+                        {
+                            <button class="btn btn-outline-secondary @(selectedSpec == spec.Name ? "active" : "")" 
+                                    @onclick="() => SelectSpec(spec)">@spec.Name @(spec.PriceAdjustment > 0 ? $"+¥{spec.PriceAdjustment}" : "")</button>
+                        }
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <h4>糖度</h4>
+                    <div class="btn-group">
+                        @foreach (var sugar in sugarLevels)
+                        {
+                            <button class="btn btn-outline-secondary @(selectedSugar == sugar ? "active" : "")" 
+                                    @onclick="() => selectedSugar = sugar">@sugar</button>
+                        }
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <h4>温度</h4>
+                    <div class="btn-group">
+                        @foreach (var temp in temperatures)
+                        {
+                            <button class="btn btn-outline-secondary @(selectedTemperature == temp ? "active" : "")" 
+                                    @onclick="() => selectedTemperature = temp">@temp</button>
+                        }
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <h4>加料</h4>
+                    <div class="row">
+                        @foreach (var topping in toppings)
+                        {
+                            <div class="col-md-6 mb-2">
+                                <label class="checkbox-inline">
+                                    <input type="checkbox" @bind="selectedToppings" value="@topping.Id" />
+                                    @topping.Name (+¥@topping.Price)
+                                </label>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <h4>数量</h4>
+                    <div class="input-group w-50">
+                        <button class="btn btn-outline-secondary" @onclick="DecreaseQuantity">-</button>
+                        <input type="number" class="form-control text-center" @bind="quantity" min="1" />
+                        <button class="btn btn-outline-secondary" @onclick="IncreaseQuantity">+</button>
+                    </div>
+                </div>
+
+                <div class="d-flex gap-3">
+                    <button class="btn btn-danger" @onclick="ToggleFavorite">
+                        @(isFavorite ? "取消收藏" : "收藏")
+                    </button>
+                    <button class="btn btn-primary flex-grow-1" @onclick="AddToCart">
+                        加入购物车 ¥@totalPrice
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+
+    @if (showToast)
+    {
+        <div class="toast-notification toast-success">
+            <span>@toastMessage</span>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private Models.Drink? drink;
+    private List<Models.Topping> toppings = [];
+    private string selectedSpec = "";
+    private string selectedSugar = "五分糖";
+    private string selectedTemperature = "冰";
+    private List<int> selectedToppings = [];
+    private int quantity = 1;
+    private bool isFavorite;
+    private bool showToast;
+    private string toastMessage = "";
+
+    private readonly List<string> sugarLevels = ["无糖", "三分糖", "五分糖", "七分糖", "全糖"];
+    private readonly List<string> temperatures = ["热", "温", "冰", "去冰"];
+
+    protected override async Task OnInitializedAsync()
+    {
+        drink = await DrinkService.GetDrink(Id);
+        toppings = await DrinkService.GetToppings();
+        
+        if (drink?.Specs.Any() == true)
+            selectedSpec = drink.Specs.First().Name;
+
+        var userId = await UserService.GetCurrentUserId();
+        isFavorite = userId.HasValue ? await UserService.IsFavorite(userId.Value, Id) : false;
+    }
+
+    private void SelectSpec(Models.DrinkSpec spec)
+    {
+        selectedSpec = spec.Name;
+    }
+
+    private void IncreaseQuantity() => quantity++;
+    private void DecreaseQuantity() => quantity = Math.Max(1, quantity - 1);
+
+    private decimal currentPrice => drink?.Price + (drink?.Specs.FirstOrDefault(s => s.Name == selectedSpec)?.PriceAdjustment ?? 0) ?? 0;
+
+    private decimal toppingPrice => selectedToppings.Sum(id => toppings.FirstOrDefault(t => t.Id == id)?.Price ?? 0);
+
+    private decimal totalPrice => (currentPrice + toppingPrice) * quantity;
+
+    private async Task AddToCart()
+    {
+        var cartItem = new Models.CartItem
+        {
+            DrinkId = drink!.Id,
+            Drink = drink,
+            Quantity = quantity,
+            SugarLevel = selectedSugar,
+            Temperature = selectedTemperature,
+            ToppingIds = selectedToppings.ToList(),
+            DrinkSpec = selectedSpec,
+            Price = currentPrice
+        };
+
+        CartService.AddToCart(cartItem);
+        toastMessage = $"✅ {drink.Name} 已成功加入购物车！";
+        showToast = true;
+        StateHasChanged();
+        await Task.Delay(1500);
+        NavigationManager.NavigateTo("/cart");
+    }
+
+    private async void ToggleFavorite()
+    {
+        var userId = await UserService.GetCurrentUserId();
+        if (!userId.HasValue) return;
+        
+        if (isFavorite)
+        {
+            await UserService.RemoveFavorite(userId.Value, Id);
+            isFavorite = false;
+        }
+        else
+        {
+            await UserService.AddFavorite(userId.Value, Id, selectedSugar, selectedTemperature);
+            isFavorite = true;
+        }
+    }
+}

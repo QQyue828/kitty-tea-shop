@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kitty奶茶 - 加载中...</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            overflow: hidden;
+        }
+        .splash-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, #ff9a9e 0%, #fecfef 50%, #fecfef 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+        }
+        .splash-content {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 30px;
+        }
+        .brand-name {
+            font-size: 48px;
+            font-weight: 700;
+            color: #8b4513;
+            margin: 0;
+            text-shadow: 2px 2px 4px rgba(139,69,19,0.2);
+            letter-spacing: 8px;
+        }
+        .brand-slogan {
+            font-size: 18px;
+            color: #a0522d;
+            margin-top: 10px;
+            font-weight: 500;
+            letter-spacing: 4px;
+        }
+        .loading-bar {
+            width: 200px;
+            height: 6px;
+            background: rgba(255,255,255,0.5);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+        #progress-bar {
+            width: 0%;
+            height: 100%;
+            background: linear-gradient(90deg, #ff6b6b, #ff9a9e);
+            border-radius: 3px;
+            transition: width 2.5s ease-out;
+        }
+        .loading-text {
+            font-size: 14px;
+            color: #8b4513;
+        }
+    </style>
+</head>
+<body>
+    <div class="splash-container">
+        <div class="splash-content">
+            <div style="font-size: 80px;">🧋</div>
+            <div>
+                <h1 class="brand-name">Kitty奶茶</h1>
+                <p class="brand-slogan">一杯暖心，无限甜蜜</p>
+            </div>
+            <div class="loading-bar">
+                <div id="progress-bar"></div>
+            </div>
+            <div class="loading-text">正在加载...</div>
+        </div>
+    </div>
+    <script>
+        setTimeout(function() {
+            document.getElementById('progress-bar').style.width = '100%';
+        }, 100);
+        
+        setTimeout(function() {
+            window.location.href = '/home';
+        }, 2800);
+    </script>
+</body>
+</html>

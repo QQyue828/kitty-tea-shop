@@ -1,0 +1,86 @@
+/* Navigation styles are now in wwwroot/app.css to avoid Blazor CSS isolation issues */
+/* 导航栏下拉菜单基础样式 */
+.dropdown {
+    position: relative;
+    display: inline-block;
+}
+
+/* 下拉菜单的悬浮层 */
+.dropdown-menu {
+    display: none; /* 默认隐藏 */
+    position: absolute;
+    top: 100%; /* 在按钮正下方 */
+    right: 0;
+    background-color: white;
+    min-width: 280px;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
+    border-radius: 16px;
+    padding: 16px;
+    z-index: 1000;
+    margin-top: 8px;
+    border: 1px solid #fce4ec;
+}
+
+    /* 当状态为 true 时显示菜单 (对应您的 showAdminMenu 变量) */
+    .dropdown-menu.show {
+        display: block;
+        animation: fadeInDown 0.2s ease-out;
+    }
+
+/* 下拉菜单里的区域划分 */
+.menu-section {
+    margin-bottom: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #fce4ec;
+}
+
+    .menu-section:last-child {
+        margin-bottom: 0;
+        padding-bottom: 0;
+        border-bottom: none;
+    }
+
+.menu-section-title {
+    font-size: 12px;
+    font-weight: bold;
+    color: #ff6b81;
+    margin-bottom: 8px;
+    letter-spacing: 0.5px;
+}
+
+/* 菜单项样式 */
+.menu-item {
+    display: flex;
+    align-items: center;
+    padding: 8px 10px;
+    border-radius: 8px;
+    color: #333;
+    text-decoration: none;
+    transition: all 0.2s ease;
+    font-size: 14px;
+    margin-bottom: 2px;
+}
+
+    .menu-item:hover {
+        background-color: #fff0f5; /* 鼠标悬浮时的淡粉色 */
+        color: #ff6b81;
+        transform: translateX(4px);
+    }
+
+    .menu-item .menu-icon {
+        margin-right: 10px;
+        font-size: 16px;
+    }
+
+/* 动画效果 */
+@keyframes fadeInDown {
+    from {
+        opacity: 0;
+        transform: translateY(-10px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}

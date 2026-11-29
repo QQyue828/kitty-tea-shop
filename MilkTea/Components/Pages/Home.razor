@@ -1,0 +1,490 @@
+@page "/home"
+@implements IDisposable 
+@rendermode InteractiveServer
+@inject DrinkService DrinkService
+@inject CartService CartService
+@inject NavigationManager NavigationManager
+@inject UserService UserService
+@inject IJSRuntime JSRuntime
+
+<PageTitle>奶茶饮品店</PageTitle>
+
+<div class="home-container">
+    @if (!IsAuthenticated)
+    {
+        <div class="login-banner">
+            <div class="login-banner-content">
+                <span>新用户注册即享9折优惠！</span>
+                <div class="login-banner-buttons">
+                    <a href="/login" class="banner-btn login-btn">登录</a>
+                    <a href="/register" class="banner-btn register-btn">注册</a>
+                </div>
+            </div>
+        </div>
+    }
+
+    <div class="hero-section">
+        <div class="hero-content">
+            <h1>欢迎光临 Kitty奶茶饮品店</h1>
+            <p>精选优质原料，用心制作每一杯</p>
+            <div class="hero-buttons">
+                <button class="hero-btn primary-btn" @onclick="() => ScrollToProducts()">立即选购</button>
+                <button class="hero-btn secondary-btn" @onclick="NavigateToRecommendations">智能推荐</button>
+            </div>
+        </div>
+        <div class="hero-image">
+            <img src="/images/hero-image.png" alt="Kitty奶茶" />
+        </div>
+    </div>
+
+    <div class="carousel-section">
+        <div class="carousel-container" @onmouseenter="StopAutoPlay" @onmouseleave="StartAutoPlay">
+            <div class="carousel-track-wrapper">
+                <div class="carousel-track" style="transform: translateX(-@(currentSlide * 100)%)">
+                    @foreach (var (slide, index) in carouselSlides.Select((s, i) => (s, i)))
+                    {
+                        <div class="carousel-slide">
+                            <img src="@slide.ImageUrl" alt="@slide.Title" />
+                            <div class="carousel-caption">
+                                <h3>@slide.Title</h3>
+                                <p>@slide.Description</p>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+            <button class="carousel-prev" @onclick="PrevSlide">‹</button>
+            <button class="carousel-next" @onclick="NextSlide">›</button>
+            <div class="carousel-indicators">
+                @for (int i = 0; i < carouselSlides.Count; i++)
+                {
+                    <button class="@(i == currentSlide ? "active" : "")" @onclick="() => GoToSlide(i)"></button>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="category-section" id="category-section">
+        <h2 class="section-title">饮品分类</h2>
+        <div class="category-grid">
+            @foreach (var category in categories)
+            {
+                <button class="category-card" @onclick="() => FilterByCategory(category.Id)">
+                    <span class="category-icon">@GetCategoryIcon(category.Id)</span>
+                    <span class="category-name">@category.Name</span>
+                </button>
+            }
+        </div>
+    </div>
+
+    <div class="products-section" id="products-section">
+        <div class="section-header">
+            <h2 class="section-title">精选饮品</h2>
+            <div class="search-bar">
+                <div class="input-group">
+                    <input type="text" class="form-control" placeholder="搜索饮品..." @bind="searchText" @onkeyup="SearchDrinks" />
+                    <button class="btn-pink" @onclick="SearchDrinks">搜索</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="products-grid">
+            @foreach (var drink in drinks)
+            {
+                <div class="product-card" @onclick="() => OpenModal(drink)">
+                    <div class="product-image-wrapper">
+                        <img src="@drink.ImageUrl" alt="@drink.Name" />
+                        @if (!string.IsNullOrEmpty(drink.Description))
+                        {
+                            <div class="product-badge">热销</div>
+                        }
+                    </div>
+                    <div class="product-info">
+                        <div class="product-name">@drink.Name</div>
+                        <div class="product-desc">@drink.Description</div>
+                        <div class="product-bottom">
+                            <div class="product-price">¥@drink.Price</div>
+                            <div class="product-actions">
+                                <button class="fav-btn @(IsFavorite(drink.Id) ? "active" : "")"
+                                        @onclick:stopPropagation="true"
+                                        @onclick="() => ToggleFavorite(drink.Id)">
+                                    <span>@(IsFavorite(drink.Id) ? "⭐" : "☆")</span>
+                                </button>
+                                <button class="add-cart-btn"
+                                        @onclick="() => QuickAdd(drink)"
+                                        @onclick:stopPropagation="true">
+                                    <span>➕</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+
+    <!-- ========== 饮品详情弹窗 ========== -->
+    @if (isModalOpen && selectedDrink != null)
+    {
+        <div class="modal-overlay" @onclick="CloseModal">
+            <div class="modal-content" @onclick:stopPropagation="true">
+                <!-- 头部 -->
+                <div class="modal-header">
+                    <img src="@selectedDrink.ImageUrl" alt="@selectedDrink.Name" onerror="this.src='/images/drinks/default.png'" />
+                    <button class="modal-close" @onclick="CloseModal">×</button>
+                </div>
+
+                <div class="modal-body">
+                    <h3>@selectedDrink.Name</h3>
+                    <p class="modal-desc">@selectedDrink.Description</p>
+
+                    <!-- 规格选择 -->
+                    <div class="modal-section">
+                        <label>📏 选择规格</label>
+                        <div class="modal-options">
+                            @foreach (var spec in specs)
+                            {
+                                <div class="option-item @(spec.Id == selectedSpecId ? "selected" : "")"
+                                     @onclick="() => SelectSpec(spec.Id)">
+                                    @spec.Name
+                                    @if (spec.PriceAdjustment > 0)
+                                    {
+                                        <span class="option-price">+¥@spec.PriceAdjustment</span>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    </div>
+
+                    <!-- 加料选择 -->
+                    <div class="modal-section">
+                        <label>🧋 选择加料（可多选）</label>
+                        <div class="modal-options">
+                            @foreach (var topping in toppings)
+                            {
+                                <div class="option-item @(selectedToppingIds.Contains(topping.Id) ? "selected" : "")"
+                                     @onclick="() => ToggleTopping(topping.Id)">
+                                    @topping.Name
+                                    <span class="option-price">+¥@topping.Price</span>
+                                </div>
+                            }
+                        </div>
+                    </div>
+
+                    <!-- 数量 -->
+                    <div class="modal-quantity">
+                        <label>数量</label>
+                        <div class="qty-control">
+                            <button class="qty-btn" @onclick="DecreaseQuantity">−</button>
+                            <span class="qty-num">@quantity</span>
+                            <button class="qty-btn" @onclick="IncreaseQuantity">+</button>
+                        </div>
+                    </div>
+
+                    <!-- 总价 -->
+                    <div class="modal-total">
+                        合计：<span>¥@GetModalTotal().ToString("F2")</span>
+                    </div>
+                </div>
+
+                <div class="modal-footer">
+                    <button class="btn-modal-cancel" @onclick="CloseModal">取消</button>
+                    <button class="btn-modal-add" @onclick="AddToCartFromModal">🛒 加入购物车</button>
+                </div>
+            </div>
+        </div>
+    }
+    @if (showToast)
+    {
+        <div class="toast-notification toast-success">
+            <span>@toastMessage</span>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Models.Drink> drinks = [];
+    private List<Models.Category> categories = [];
+    private int? selectedCategory;
+    private string searchText = string.Empty;
+    private bool IsAuthenticated { get; set; }
+    private bool showToast;
+    private string toastMessage = "";
+
+    // ========== 弹窗相关 ==========
+    private bool isModalOpen = false;
+    private Models.Drink? selectedDrink = null;
+    private int quantity = 1;
+    private List<int> selectedToppingIds = new List<int>();
+    private List<Models.Topping> toppings = new List<Models.Topping>();
+    private List<Models.DrinkSpec> specs = new List<Models.DrinkSpec>();
+    private int? selectedSpecId = null;
+
+    private int currentSlide = 0;
+    private List<CarouselSlide> carouselSlides = new List<CarouselSlide>
+    {
+        new CarouselSlide { ImageUrl = "/images/carousel1.png", Title = "夏日特饮", Description = "清凉解暑，一口入夏" },
+        new CarouselSlide { ImageUrl = "/images/carousel2.png", Title = "新品上市", Description = "杨枝甘露，港式经典" },
+        new CarouselSlide { ImageUrl = "/images/carousel3.png", Title = "限时优惠", Description = "全场奶茶8折起" }
+    };
+
+    private class CarouselSlide
+    {
+        public string ImageUrl { get; set; } = string.Empty;
+        public string Title { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await UpdateAuthenticationStatus();
+        categories = await DrinkService.GetCategories();
+        drinks = await DrinkService.GetDrinks();
+        toppings = await DrinkService.GetToppings();
+        var userId = await UserService.GetCurrentUserId();
+        if (userId.HasValue)
+        {
+            var favorites = await UserService.GetFavorites(userId.Value);
+            favoriteIds = favorites.Select(f => f.DrinkId).ToList();
+        }
+        NavigationManager.LocationChanged += OnLocationChanged;
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        UpdateAuthenticationStatus().ConfigureAwait(false);
+    }
+
+    private async Task UpdateAuthenticationStatus()
+    {
+        var userId = await UserService.GetCurrentUserId();
+        IsAuthenticated = userId.HasValue;
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        NavigationManager.LocationChanged -= OnLocationChanged;
+        carouselTimer?.Dispose();
+    }
+
+    private System.Timers.Timer? carouselTimer;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            StartCarouselAutoPlay();
+        }
+    }
+
+    private void StartCarouselAutoPlay()
+    {
+        carouselTimer = new System.Timers.Timer(4000);
+        carouselTimer.Elapsed += (sender, e) =>
+        {
+            InvokeAsync(() =>
+            {
+                currentSlide = (currentSlide + 1) % carouselSlides.Count;
+                StateHasChanged();
+            });
+        };
+        carouselTimer.Start();
+    }
+
+    private void NextSlide()
+    {
+        currentSlide = (currentSlide + 1) % carouselSlides.Count;
+    }
+
+    private void PrevSlide()
+    {
+        currentSlide = (currentSlide - 1 + carouselSlides.Count) % carouselSlides.Count;
+    }
+
+    private void GoToSlide(int index)
+    {
+        currentSlide = index;
+    }
+
+    private void StopAutoPlay()
+    {
+        carouselTimer?.Stop();
+    }
+
+    private void StartAutoPlay()
+    {
+        carouselTimer?.Start();
+    }
+
+    private void ScrollToProducts()
+    {
+        NavigationManager.NavigateTo("#products-section");
+    }
+
+    private void NavigateToRecommendations()
+    {
+        NavigationManager.NavigateTo("/recommendations");
+    }
+
+    private string GetCategoryIcon(int categoryId)
+    {
+        return categoryId switch
+        {
+            1 => "🧋",
+            2 => "🍹",
+            3 => "🧁",
+            4 => "🍊",
+            5 => "☕",
+            6 => "✨",
+            _ => "🥤"
+        };
+    }
+
+    private async Task FilterByCategory(int? categoryId)
+    {
+        selectedCategory = categoryId;
+        drinks = await DrinkService.GetDrinks(categoryId, searchText);
+    }
+
+    private async Task SearchDrinks()
+    {
+        drinks = await DrinkService.GetDrinks(selectedCategory, searchText);
+    }
+
+    private void NavigateToDetail(int drinkId)
+    {
+        NavigationManager.NavigateTo($"/drink/{drinkId}");
+    }
+
+    private async Task AddToCart(Models.Drink drink)
+    {
+        CartService.AddToCart(new Models.CartItem
+        {
+            DrinkId = drink.Id,
+            Drink = drink,
+            DrinkName = drink.Name,
+            Price = drink.Price,
+            Quantity = 1,
+            SugarLevel = "正常糖",
+            Temperature = "常温"
+        });
+        toastMessage = $"✅ {drink.Name} 已成功加入购物车！";
+        showToast = true;
+        StateHasChanged();
+        await Task.Delay(1500);
+        showToast = false;
+    }
+    // ========== 弹窗方法 ==========
+    private async Task OpenModal(Models.Drink drink)
+    {
+        selectedDrink = drink;
+        selectedToppingIds.Clear();
+        quantity = 1;
+        specs = await DrinkService.GetSpecsByDrinkId(drink.Id);
+        selectedSpecId = specs.FirstOrDefault()?.Id;
+        isModalOpen = true;
+    }
+
+    private void CloseModal()
+    {
+        isModalOpen = false;
+        selectedDrink = null;
+    }
+
+    private void ToggleTopping(int toppingId)
+    {
+        if (selectedToppingIds.Contains(toppingId))
+            selectedToppingIds.Remove(toppingId);
+        else
+            selectedToppingIds.Add(toppingId);
+    }
+
+    private void SelectSpec(int specId)
+    {
+        selectedSpecId = specId;
+    }
+
+    private void DecreaseQuantity()
+    {
+        if (quantity > 1) quantity--;
+    }
+
+    private void IncreaseQuantity()
+    {
+        quantity++;
+    }
+
+    private decimal GetModalTotal()
+    {
+        if (selectedDrink == null) return 0;
+        var spec = specs.FirstOrDefault(s => s.Id == selectedSpecId);
+        decimal specAdj = spec?.PriceAdjustment ?? 0;
+        decimal toppingTotal = toppings.Where(t => selectedToppingIds.Contains(t.Id)).Sum(t => t.Price);
+        return (selectedDrink.Price + specAdj + toppingTotal) * quantity;
+    }
+
+    private async Task AddToCartFromModal()
+    {
+        if (selectedDrink == null || selectedSpecId == null) return;
+        var spec = specs.First(s => s.Id == selectedSpecId);
+        var drinkName = selectedDrink.Name;
+        var specName = spec.Name;
+        CartService.AddToCart(selectedDrink, specName, selectedToppingIds, quantity);
+        CloseModal();
+        toastMessage = $"✅ {drinkName} ({specName}) 已加入购物车！";
+        showToast = true;
+        StateHasChanged();
+        await Task.Delay(1500);
+        showToast = false;
+    }
+
+    private async Task QuickAdd(Models.Drink drink)
+    {
+        var specs = await DrinkService.GetSpecsByDrinkId(drink.Id);
+        var defaultSpec = specs.FirstOrDefault();
+        string specName = defaultSpec?.Name ?? "中杯";
+        CartService.AddToCart(drink, specName, new List<int>(), 1);
+        toastMessage = $"✅ {drink.Name} 已加入购物车！";
+        showToast = true;
+        StateHasChanged();
+        await Task.Delay(1500);
+        showToast = false;
+    }
+    // ========== 收藏相关 ==========
+    private List<int> favoriteIds = new List<int>();  // 存储已收藏的饮品ID
+                                                      // ========== 收藏方法 ==========
+    private bool IsFavorite(int drinkId) => favoriteIds.Contains(drinkId);
+
+    private async Task ToggleFavorite(int drinkId)
+    {
+        var userId = await UserService.GetCurrentUserId();
+        if (!userId.HasValue)
+        {
+            toastMessage = "⚠️ 请先登录再收藏！";
+            showToast = true;
+            StateHasChanged();
+            await Task.Delay(1500);
+            showToast = false;
+            return;
+        }
+
+        if (IsFavorite(drinkId))
+        {
+            await UserService.RemoveFavorite(userId.Value, drinkId);
+            favoriteIds.Remove(drinkId);
+            toastMessage = "⭐ 已取消收藏";
+        }
+        else
+        {
+            await UserService.AddFavorite(userId.Value, drinkId);
+            favoriteIds.Add(drinkId);
+            toastMessage = "⭐ 已添加到收藏！";
+        }
+
+        showToast = true;
+        StateHasChanged();
+        await Task.Delay(1500);
+        showToast = false;
+    }
+}

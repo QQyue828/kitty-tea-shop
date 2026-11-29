@@ -1,0 +1,228 @@
+@using System.Security.Claims
+@rendermode InteractiveServer
+@inject CartService CartService
+@inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider AuthStateProvider
+
+<nav class="top-bar">
+    <a class="logo" href="/home">
+        <span>🧋 Kitty奶茶饮品店</span>
+    </a>
+
+    <NavLink href="/home" class="nav-btn" Match="NavLinkMatch.All">首页</NavLink>
+    <NavLink href="/cart" class="nav-btn">
+        购物车
+        @if (CartService.GetTotalCount() > 0)
+        {
+            <span class="badge bg-danger ms-1">@CartService.GetTotalCount()</span>
+        }
+    </NavLink>
+    <NavLink href="/orders" class="nav-btn">我的订单</NavLink>
+
+    @if (!IsAdmin && !IsStore)
+    {
+        <NavLink href="/favorites" class="nav-btn">我的收藏</NavLink>
+        <NavLink href="/recommendations" class="nav-btn">智能推荐</NavLink>
+        <NavLink href="/profile" class="nav-btn">用户中心</NavLink>
+    }
+
+    <div class="user-info">
+        @if (IsAuthenticated)
+        {
+            <span class="username">@UserName</span>
+            <NavLink href="/logout" class="nav-btn sign-out-btn">登出</NavLink>
+            
+            @if (IsAdmin)
+            {
+                <div class="dropdown admin-dropdown">
+                    <button class="nav-btn admin-btn dropdown-toggle" @onclick="ToggleAdminMenu">
+                        ⚙️ 管理后台
+                    </button>
+                    <!-- 下拉菜单：使用了动态 class 来控制显示隐藏 -->
+                    <div class="dropdown-menu admin-menu-grid @(showAdminMenu ? "show" : "")">
+                        <div class="menu-section">
+                            <div class="menu-section-title">数据看板</div>
+                            <NavLink href="/admin" class="menu-item" @onclick="CloseAdminMenu">
+                                <span class="menu-icon">📊</span> 仪表盘
+                            </NavLink>
+                            <NavLink href="/store" class="menu-item" @onclick="CloseAdminMenu">
+                                <span class="menu-icon">🏪</span> 门店看板
+                            </NavLink>
+                        </div>
+                        <div class="menu-section">
+                            <div class="menu-section-title">商品管理</div>
+                            <NavLink href="/admin/drinks" class="menu-item" @onclick="CloseAdminMenu">
+                                <span class="menu-icon">🥤</span> 饮品管理
+                            </NavLink>
+                            <NavLink href="/admin/categories" class="menu-item" @onclick="CloseAdminMenu">
+                                <span class="menu-icon">📁</span> 分类管理
+                            </NavLink>
+                            <NavLink href="/admin/toppings" class="menu-item" @onclick="CloseAdminMenu">
+                                <span class="menu-icon">🧋</span> 加料管理
+                            </NavLink>
+                        </div>
+                        <div class="menu-section">
+                            <div class="menu-section-title">运营管理</div>
+                            <NavLink href="/admin/users" class="menu-item" @onclick="CloseAdminMenu">
+                                <span class="menu-icon">👥</span> 用户管理
+                            </NavLink>
+                            <NavLink href="/admin/inventory" class="menu-item" @onclick="CloseAdminMenu">
+                                <span class="menu-icon">📦</span> 库存管理
+                            </NavLink>
+                            <NavLink href="/admin/orders" class="menu-item" @onclick="CloseAdminMenu">
+                                <span class="menu-icon">📋</span> 订单管理
+                            </NavLink>
+                        </div>
+                    </div>
+                    
+                </div>
+            }
+            else if (IsStore)
+            {
+                <div class="dropdown store-dropdown">
+                    <button class="nav-btn store-btn dropdown-toggle" @onclick="ToggleStoreMenu">
+                        🏪 门店管理
+                    </button>
+                    @if (showStoreMenu)
+                    {
+                        <div class="dropdown-menu store-menu">
+                            <NavLink href="/store" class="menu-item" @onclick="CloseStoreMenu">
+                                <span class="menu-icon">📋</span> 门店看板
+                            </NavLink>
+                            <NavLink href="/admin/orders" class="menu-item" @onclick="CloseStoreMenu">
+                                <span class="menu-icon">⚡</span> 订单处理
+                            </NavLink>
+                        </div>
+                    }
+                </div>
+            }
+        }
+        else
+        {
+            <NavLink href="/login" class="nav-btn sign-in-btn">登录/注册</NavLink>
+        }
+    </div>
+</nav>
+<!-- ⭐ 下拉菜单的核心 CSS（直接放在了这里，保证100%生效） -->
+<style>
+    .dropdown {
+        position: relative;
+        display: inline-block;
+    }
+
+    .dropdown-menu {
+        display: none; /* 默认隐藏 */
+        position: absolute;
+        top: 100%; /* 在按钮正下方 */
+        right: 0;
+        background-color: white;
+        min-width: 280px;
+        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
+        border-radius: 16px;
+        padding: 16px;
+        z-index: 1000;
+        margin-top: 8px;
+        border: 1px solid #fce4ec;
+    }
+
+        .dropdown-menu.show {
+            display: block; /* 当加上 show 类时显示 */
+        }
+
+    .menu-section {
+        margin-bottom: 12px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid #fce4ec;
+    }
+
+        .menu-section:last-child {
+            margin-bottom: 0;
+            padding-bottom: 0;
+            border-bottom: none;
+        }
+
+    .menu-section-title {
+        font-size: 12px;
+        font-weight: bold;
+        color: #ff6b81;
+        margin-bottom: 8px;
+        letter-spacing: 0.5px;
+    }
+
+    .menu-item {
+        display: flex;
+        align-items: center;
+        padding: 8px 10px;
+        border-radius: 8px;
+        color: #333;
+        text-decoration: none;
+        transition: all 0.2s ease;
+        font-size: 14px;
+        margin-bottom: 2px;
+    }
+
+        .menu-item:hover {
+            background-color: #fff0f5;
+            color: #ff6b81;
+            transform: translateX(4px);
+        }
+
+        .menu-item .menu-icon {
+            margin-right: 10px;
+            font-size: 16px;
+        }
+</style>
+
+@code {
+    private bool showAdminMenu = false;
+    private bool showStoreMenu = false;
+    private ClaimsPrincipal currentUser = new ClaimsPrincipal();
+
+    private bool IsAuthenticated => currentUser.Identity?.IsAuthenticated == true;
+    
+    private string UserName => currentUser.FindFirst("Name")?.Value ?? currentUser.Identity?.Name ?? "";
+    
+    private bool IsAdmin => currentUser.IsInRole("Admin");
+    
+    private bool IsStore => currentUser.IsInRole("Store");
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        currentUser = authState.User;
+        
+        AuthStateProvider.AuthenticationStateChanged += OnAuthenticationStateChanged;
+    }
+
+    private void OnAuthenticationStateChanged(Task<AuthenticationState> task)
+    {
+        InvokeAsync(async () =>
+        {
+            var authState = await task;
+            currentUser = authState.User;
+            StateHasChanged();
+        });
+    }
+
+    private void ToggleAdminMenu()
+    {
+        showAdminMenu = !showAdminMenu;
+        if (showAdminMenu) showStoreMenu = false;
+    }
+
+    private void CloseAdminMenu()
+    {
+        showAdminMenu = false;
+    }
+
+    private void ToggleStoreMenu()
+    {
+        showStoreMenu = !showStoreMenu;
+        if (showStoreMenu) showAdminMenu = false;
+    }
+
+    private void CloseStoreMenu()
+    {
+        showStoreMenu = false;
+    }
+}

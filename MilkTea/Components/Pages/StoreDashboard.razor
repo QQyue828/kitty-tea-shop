@@ -1,0 +1,360 @@
+@page "/store"
+@rendermode InteractiveServer
+@attribute [Authorize(Policy = "Store")]
+@inject OrderService OrderService
+@inject InventoryService InventoryService
+@inject IHttpContextAccessor HttpContextAccessor
+
+<PageTitle>门店看板</PageTitle>
+
+<div class="store-page">
+    <!-- 顶部细装饰条 -->
+    <div class="store-decoration-bar"></div>
+    
+    <!-- 页面头部 -->
+    <div class="store-header">
+        <h1>🏪 门店看板</h1>
+    </div>
+
+    <div class="store-content">
+        <!-- 顶部状态条（四格） -->
+        <div class="row mb-4">
+            <div class="col-md-3 mb-3">
+                <div class="store-stat-card pending @((pendingOrdersCount > 0) ? "breathing-light" : "")">
+                    <div class="stat-value">@dashboard.PendingOrders</div>
+                    <div class="stat-label">待接单</div>
+                </div>
+            </div>
+            <div class="col-md-3 mb-3">
+                <div class="store-stat-card orders">
+                    <div class="stat-value">@dashboard.TodayOrders</div>
+                    <div class="stat-label">今日订单</div>
+                </div>
+            </div>
+            <div class="col-md-3 mb-3">
+                <div class="store-stat-card sales">
+                    <div class="stat-value">¥@dashboard.TodaySales</div>
+                    <div class="stat-label">今日销售额</div>
+                </div>
+            </div>
+            <div class="col-md-3 mb-3">
+                <div class="store-stat-card warning @((dashboard.LowStockCount > 0) ? "warning-blink" : "")">
+                    <div class="stat-value">@dashboard.LowStockCount</div>
+                    <div class="stat-label">库存预警</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 中部两栏（左右65%/35%） -->
+        <div class="row">
+            <!-- 左栏：待接单订单（65%） -->
+            <div class="col-lg-8 mb-4">
+                @if (pendingOrdersCount > 0)
+                {
+                    <div class="alert mb-3" style="background: linear-gradient(135deg, #fb7185, #f43f5e); color: white; border-radius: 12px; padding: 1rem 1.5rem; text-align: center;">
+                        <strong style="font-size: 1.2rem;">📢 您有 @pendingOrdersCount 笔订单待接单！</strong>
+                    </div>
+                }
+
+                <div class="chart-glass-card">
+                    <div class="card-header">
+                        <h5>📋 待接单订单</h5>
+                    </div>
+                    @if (pendingOrders.Any())
+                    {
+                        <div class="d-flex flex-column gap-3">
+                            @foreach (var order in pendingOrders)
+                            {
+                                <div class="store-order-card">
+                                    <div class="d-flex justify-content-between align-items-start">
+                                        <div class="flex-grow-1">
+                                            <div class="order-time">@order.CreatedAt.ToString("HH:mm:ss")</div>
+                                            <div class="order-number">#@order.OrderNumber</div>
+                                            <div class="order-items">
+                                                @foreach (var item in order.Items)
+                                                {
+                                                    <span class="order-item-badge">@item.Drink?.Name x@item.Quantity</span>
+                                                }
+                                            </div>
+                                            <div class="order-amount">¥@order.TotalAmount.ToString("F2")</div>
+                                        </div>
+                                        <div class="d-flex gap-2">
+                                            <button class="btn-accept" @onclick="() => HandleAccept(order.Id)">
+                                                📋 接单
+                                            </button>
+                                            <button class="btn-reject" @onclick="() => ShowRejectModal(order.Id)">
+                                                ✗ 拒绝
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="text-center py-5" style="color: #ccc;">
+                            <div style="font-size: 3rem; margin-bottom: 0.5rem;">🎉</div>
+                            <div style="color: #888;">暂无待接单订单</div>
+                        </div>
+                    }
+                </div>
+
+                <!-- 制作中订单 -->
+                @if (makingOrders.Any())
+                {
+                    <div class="chart-glass-card mt-4">
+                        <div class="card-header">
+                            <h5>⚡ 制作中订单</h5>
+                        </div>
+                        <div class="d-flex flex-column gap-3">
+                            @foreach (var order in makingOrders)
+                            {
+                                <div class="store-order-card">
+                                    <div class="d-flex justify-content-between align-items-start">
+                                        <div class="flex-grow-1">
+                                            <div class="order-time">@order.CreatedAt.ToString("HH:mm:ss")</div>
+                                            <div class="order-number">#@order.OrderNumber</div>
+                                            <div class="order-items">
+                                                @foreach (var item in order.Items)
+                                                {
+                                                    <span class="order-item-badge">@item.Drink?.Name x@item.Quantity</span>
+                                                }
+                                            </div>
+                                            <div class="order-amount">¥@order.TotalAmount.ToString("F2")</div>
+                                            <div class="order-status-badge">
+                                                <span class="@GetStatusBadgeClass(order.Status)">@GetStatusText(order.Status)</span>
+                                            </div>
+                                        </div>
+                                        @if (order.Status == Models.OrderStatus.Accepted)
+                                        {
+                                            <button class="btn-start" @onclick="() => HandleStartMaking(order.Id)">
+                                                开始制作
+                                            </button>
+                                        }
+                                        else if (order.Status == Models.OrderStatus.Making)
+                                        {
+                                            <button class="btn-complete" @onclick="() => HandleComplete(order.Id)">
+                                                制作完成
+                                            </button>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+
+                <!-- 可取餐订单 -->
+                @if (readyOrders.Any())
+                {
+                    <div class="chart-glass-card mt-4">
+                        <div class="card-header">
+                            <h5>✅ 可取餐订单</h5>
+                        </div>
+                        <div class="d-flex flex-column gap-3">
+                            @foreach (var order in readyOrders)
+                            {
+                                <div class="store-order-card ready">
+                                    <div class="d-flex justify-content-between align-items-start">
+                                        <div class="flex-grow-1">
+                                            <div class="order-time">@order.CreatedAt.ToString("HH:mm:ss")</div>
+                                            <div class="order-number">#@order.OrderNumber</div>
+                                            <div class="order-items">
+                                                @foreach (var item in order.Items)
+                                                {
+                                                    <span class="order-item-badge">@item.Drink?.Name x@item.Quantity</span>
+                                                }
+                                            </div>
+                                            <div class="order-amount">¥@order.TotalAmount.ToString("F2")</div>
+                                        </div>
+                                        <button class="btn-pickup" @onclick="() => HandlePickup(order.Id)">
+                                            确认取餐
+                                        </button>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <!-- 右栏：库存预警（35%） -->
+            <div class="col-lg-4 mb-4">
+                <div class="chart-glass-card" style="border: 2px solid #fb7185;">
+                    <div class="card-header" style="border-bottom-color: #fb7185;">
+                        <h5>⚠️ 库存预警</h5>
+                    </div>
+                    @if (lowStockItems.Any())
+                    {
+                        <div class="d-flex flex-column gap-2">
+                            @foreach (var item in lowStockItems)
+                            {
+                                <div class="store-inventory-card">
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <div>
+                                            <div class="item-name">@item.Name</div>
+                                            <div class="item-unit">@item.Unit</div>
+                                        </div>
+                                        <div class="text-end">
+                                            <div class="item-quantity">@item.Quantity</div>
+                                            <div class="item-min">最低: @item.MinQuantity</div>
+                                        </div>
+                                    </div>
+                                    <div class="progress">
+                                        <div class="progress-bar" style="width: @GetStockPercent(item)%;"></div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="text-center py-4">
+                            <div style="font-size: 2.5rem; margin-bottom: 0.5rem;">✅</div>
+                            <div style="color: #10b981; font-weight: 600;">库存充足</div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 拒绝接单弹窗 -->
+    @if (showRejectModal)
+    {
+        <div class="modal-overlay" @onclick="CloseRejectModal">
+            <div class="modal-content" @onclick:stopPropagation>
+                <div class="modal-header">
+                    <h3>拒绝接单</h3>
+                    <button class="modal-close" @onclick="CloseRejectModal">×</button>
+                </div>
+                <div class="modal-body">
+                    <label class="form-label">拒绝原因</label>
+                    <select class="form-select" @bind="rejectReason">
+                        <option value="">请选择拒绝原因</option>
+                        <option value="库存不足">库存不足</option>
+                        <option value="制作能力有限">制作能力有限</option>
+                        <option value="订单信息有误">订单信息有误</option>
+                        <option value="其他">其他</option>
+                    </select>
+                    @if (rejectReason == "其他")
+                    {
+                        <input type="text" class="form-control mt-2" placeholder="请输入具体原因" @bind="customReason" />
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary" @onclick="CloseRejectModal">取消</button>
+                    <button class="btn btn-danger" @onclick="ConfirmReject" disabled="@string.IsNullOrEmpty(rejectReason)">确认拒绝</button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Models.Order> orders = [];
+    private List<Models.Inventory> lowStockItems = [];
+    private Models.DashboardSummary dashboard = new();
+    
+    private bool showRejectModal = false;
+    private int rejectOrderId = 0;
+    private string rejectReason = "";
+    private string customReason = "";
+
+    private List<Models.Order> pendingOrders => orders.Where(o => o.Status == Models.OrderStatus.Pending).ToList();
+    private List<Models.Order> makingOrders => orders.Where(o => o.Status == Models.OrderStatus.Accepted || o.Status == Models.OrderStatus.Making).ToList();
+    private List<Models.Order> readyOrders => orders.Where(o => o.Status == Models.OrderStatus.Completed).ToList();
+    private int pendingOrdersCount => pendingOrders.Count;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        orders = await OrderService.GetOrders();
+        lowStockItems = await InventoryService.GetLowStockItems();
+        dashboard = await OrderService.GetDashboardSummary();
+        StateHasChanged();
+    }
+
+    private async Task HandleAccept(int orderId)
+    {
+        await OrderService.UpdateOrderStatus(orderId, Models.OrderStatus.Accepted);
+        await LoadData();
+    }
+
+    private void ShowRejectModal(int orderId)
+    {
+        rejectOrderId = orderId;
+        rejectReason = "";
+        customReason = "";
+        showRejectModal = true;
+    }
+
+    private void CloseRejectModal()
+    {
+        showRejectModal = false;
+        rejectOrderId = 0;
+        rejectReason = "";
+        customReason = "";
+    }
+
+    private async Task ConfirmReject()
+    {
+        var reason = rejectReason == "其他" ? customReason : rejectReason;
+        await OrderService.UpdateOrderStatus(rejectOrderId, Models.OrderStatus.Cancelled);
+        CloseRejectModal();
+        await LoadData();
+    }
+
+    private async Task HandleStartMaking(int orderId)
+    {
+        await OrderService.UpdateOrderStatus(orderId, Models.OrderStatus.Making);
+        await LoadData();
+    }
+
+    private async Task HandleComplete(int orderId)
+    {
+        await OrderService.UpdateOrderStatus(orderId, Models.OrderStatus.Completed);
+        await LoadData();
+    }
+
+    private async Task HandlePickup(int orderId)
+    {
+        await OrderService.UpdateOrderStatus(orderId, Models.OrderStatus.PickedUp);
+        await LoadData();
+    }
+
+    private int GetStockPercent(Models.Inventory item)
+    {
+        var max = Math.Max(item.MinQuantity * 2m, item.Quantity);
+        return Math.Min(100, (int)((double)item.Quantity / (double)(max > 0 ? max : 1m) * 100));
+    }
+
+    private string GetStatusText(Models.OrderStatus status) => status switch
+    {
+        Models.OrderStatus.Pending => "待接单",
+        Models.OrderStatus.Accepted => "已接单",
+        Models.OrderStatus.Making => "制作中",
+        Models.OrderStatus.Completed => "可取餐",
+        Models.OrderStatus.PickedUp => "已取餐",
+        Models.OrderStatus.Delivered => "已送达",
+        Models.OrderStatus.Cancelled => "已取消",
+        _ => "未知"
+    };
+
+    private string GetStatusBadgeClass(Models.OrderStatus status) => status switch
+    {
+        Models.OrderStatus.Pending => "badge bg-warning text-dark",
+        Models.OrderStatus.Accepted => "badge bg-info text-white",
+        Models.OrderStatus.Making => "badge bg-primary text-white",
+        Models.OrderStatus.Completed => "badge bg-success text-white",
+        Models.OrderStatus.PickedUp => "badge bg-secondary text-white",
+        Models.OrderStatus.Delivered => "badge bg-green text-white",
+        Models.OrderStatus.Cancelled => "badge bg-danger text-white",
+        _ => "badge bg-secondary text-white"
+    };
+}

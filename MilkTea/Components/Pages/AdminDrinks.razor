@@ -1,0 +1,214 @@
+@page "/admin/drinks"
+@attribute [Authorize(Policy = "Admin")]
+@inject DrinkService DrinkService
+@rendermode InteractiveServer
+
+<PageTitle>饮品管理</PageTitle>
+
+<div class="container mt-4">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-4 mb-4">
+        <h1>🥤 饮品管理</h1>
+        <div class="d-flex align-items-center gap-2">
+            <div class="input-group input-group-sm" style="width: 250px;">
+                <span class="input-group-text"><i class="fas fa-search"></i></span>
+                <input type="text" class="form-control" placeholder="搜索饮品名称" @bind="searchText" />
+            </div>
+            <select class="form-select form-select-sm" style="width: 150px;" @bind="selectedCategory">
+                <option value="">全部分类</option>
+                @foreach (var category in categories)
+                {
+                    <option value="@category.Id">@category.Name</option>
+                }
+            </select>
+            <button class="btn btn-sm btn-primary" @onclick="ShowAddModal">
+                <i class="fas fa-plus"></i> 新增
+            </button>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        @foreach (var drink in filteredDrinks)
+        {
+            <div class="col-lg-3 col-md-4 col-sm-6">
+                <div class="drink-card position-relative overflow-hidden rounded-xl shadow-sm hover:shadow-lg transition-all duration-300">
+                    <div class="drink-image-container">
+                        <img src="@drink.ImageUrl" class="drink-image" />
+                        <div class="drink-overlay">
+                            <button class="btn btn-sm btn-primary" @onclick="() => EditDrink(drink)">
+                                <i class="fas fa-edit"></i> 编辑
+                            </button>
+                            @if (drink.IsActive)
+                            {
+                                <button class="btn btn-sm btn-warning" @onclick="() => ToggleDrinkStatus(drink)">
+                                    <i class="fas fa-eye-slash"></i> 下架
+                                </button>
+                            }
+                            else
+                            {
+                                <button class="btn btn-sm btn-success" @onclick="() => ToggleDrinkStatus(drink)">
+                                    <i class="fas fa-eye"></i> 上架
+                                </button>
+                            }
+                            <button class="btn btn-sm btn-danger" @onclick="() => DeleteDrink(drink.Id)">
+                                <i class="fas fa-trash"></i> 删除
+                            </button>
+                        </div>
+                    </div>
+                    <div class="drink-info p-3">
+                        <div class="d-flex align-items-center justify-between mb-2">
+                            <h5 class="drink-name font-bold text-gray-800 mb-0">@drink.Name</h5>
+                            <span class="badge @(drink.IsActive ? "bg-success" : "bg-danger")">@(drink.IsActive ? "在售" : "下架")</span>
+                        </div>
+                        <p class="drink-category text-sm text-gray-500 mb-1">@drink.Category?.Name</p>
+                        <p class="drink-price text-lg font-bold text-pink">¥@drink.Price.ToString("F2")</p>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    @if (!filteredDrinks.Any())
+    {
+        <div class="text-center py-12 text-gray-400">
+            <div class="text-5xl mb-3">🥤</div>
+            <div class="text-lg">暂无饮品</div>
+            <div class="text-sm">点击右上角按钮添加新饮品</div>
+        </div>
+    }
+
+    @if (showModal)
+    {
+        <div class="modal show" style="display: block;" @onclick:stopPropagation>
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">@(editingDrink != null ? "编辑饮品" : "添加饮品")</h5>
+                        <button class="btn-close" @onclick="CloseModal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <form>
+                            <div class="form-group mb-3">
+                                <label>名称</label>
+                                <input type="text" class="form-control" @bind="drinkForm.Name" />
+                            </div>
+                            <div class="form-group mb-3">
+                                <label>描述</label>
+                                <textarea class="form-control" rows="3" @bind="drinkForm.Description"></textarea>
+                            </div>
+                            <div class="form-group mb-3">
+                                <label>分类</label>
+                                <select class="form-control" @bind="drinkForm.CategoryId">
+                                    @foreach (var category in categories)
+                                    {
+                                        <option value="@category.Id">@category.Name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="form-group mb-3">
+                                <label>价格</label>
+                                <input type="number" class="form-control" @bind="drinkForm.Price" step="0.01" />
+                            </div>
+                            <div class="form-group mb-3">
+                                <label>图片URL</label>
+                                <input type="text" class="form-control" @bind="drinkForm.ImageUrl" />
+                            </div>
+                            <div class="form-group">
+                                <label>
+                                    <input type="checkbox" @bind="drinkForm.IsActive" /> 上架销售
+                                </label>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="modal-footer">
+                        <button class="btn btn-secondary" @onclick="CloseModal">取消</button>
+                        <button class="btn btn-primary" @onclick="SaveDrink">保存</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Models.Drink> drinks = [];
+    private List<Models.Category> categories = [];
+    private bool showModal = false;
+    private Models.Drink? editingDrink;
+    private Models.Drink drinkForm = new();
+    private string searchText = "";
+    private int? selectedCategory;
+
+    private List<Models.Drink> filteredDrinks => drinks.Where(d =>
+    {
+        if (!string.IsNullOrEmpty(searchText) && !d.Name.Contains(searchText, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        if (selectedCategory.HasValue && d.CategoryId != selectedCategory.Value)
+        {
+            return false;
+        }
+        return true;
+    }).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        drinks = await DrinkService.GetDrinks();
+        categories = await DrinkService.GetCategories();
+    }
+
+    private void ShowAddModal()
+    {
+        editingDrink = null;
+        drinkForm = new Models.Drink { IsActive = true };
+        showModal = true;
+    }
+
+    private void EditDrink(Models.Drink drink)
+    {
+        editingDrink = drink;
+        drinkForm = new Models.Drink
+        {
+            Id = drink.Id,
+            Name = drink.Name,
+            Description = drink.Description,
+            CategoryId = drink.CategoryId,
+            Price = drink.Price,
+            ImageUrl = drink.ImageUrl,
+            IsActive = drink.IsActive
+        };
+        showModal = true;
+    }
+
+    private void CloseModal()
+    {
+        showModal = false;
+    }
+
+    private async void SaveDrink()
+    {
+        if (editingDrink != null)
+        {
+            await DrinkService.UpdateDrink(drinkForm);
+        }
+        else
+        {
+            await DrinkService.AddDrink(drinkForm);
+        }
+        drinks = await DrinkService.GetDrinks();
+        CloseModal();
+    }
+
+    private async void DeleteDrink(int id)
+    {
+        await DrinkService.DeleteDrink(id);
+        drinks = await DrinkService.GetDrinks();
+    }
+
+    private async void ToggleDrinkStatus(Models.Drink drink)
+    {
+        drink.IsActive = !drink.IsActive;
+        await DrinkService.UpdateDrink(drink);
+        drinks = await DrinkService.GetDrinks();
+    }
+}

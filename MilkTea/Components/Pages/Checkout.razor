@@ -1,0 +1,215 @@
+@page "/checkout"
+@rendermode InteractiveServer
+@inject CartService CartService
+@inject DrinkService DrinkService
+@inject OrderService OrderService
+@inject UserService UserService
+@inject NavigationManager NavigationManager
+
+
+<PageTitle>确认订单</PageTitle>
+
+<!-- 整体背景改为粉色 -->
+<div style="background-color: #fff0f5; min-height: 100vh; padding: 30px 0;">
+    <div class="container" style="max-width: 600px;">
+
+        <h2 class="text-center mb-4" style="color: #ff6b81; font-weight: bold;">确认订单</h2>
+
+        @if (cart.Items.Any())
+        {
+            <!-- 1. 订单详情（放在最上面，变成卡片） -->
+            <div class="card border-0 shadow-sm mb-4" style="border-radius: 16px;">
+                <div class="card-body p-4">
+                    <h5 class="fw-bold mb-3 border-bottom pb-2" style="color: #ff6b81;">📋 订单详情</h5>
+
+                    @foreach (var item in cart.Items)
+                    {
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <div>
+                                <div class="fw-bold text-dark">@item.Drink?.Name</div>
+                                <div class="small text-muted">@item.DrinkSpec</div>
+                                <div class="small text-muted">@item.SugarLevel / @item.Temperature</div>
+                                @if (item.ToppingIds.Any())
+                                {
+                                    <div class="small text-muted">加料: @GetToppingNames(item.ToppingIds)</div>
+                                }
+                            </div>
+                            <div class="text-end">
+                                <div class="fw-bold text-danger">x@item.Quantity</div>
+                                <div class="fw-bold text-danger">¥@item.GetTotalPrice(toppings).ToString("F2")</div>
+                            </div>
+                        </div>
+                    }
+
+                    <hr />
+                    <div class="d-flex justify-content-between align-items-center mt-2">
+                        <span class="fw-bold fs-5">合计</span>
+                        <span class="text-danger fw-bold fs-4">¥@totalAmount.ToString("F2")</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. 取餐方式（用按钮实现互斥且可取消） -->
+            <div class="card border-0 shadow-sm mb-3" style="border-radius: 16px;">
+                <div class="card-body p-4">
+                    <h5 class="fw-bold mb-3" style="color: #ff6b81;">🥤 取餐方式</h5>
+                    <div class="d-flex gap-3">
+                        <!-- 到店自取按钮 -->
+                        <button type="button"
+                                class="btn w-50 rounded-pill @(pickupType == Models.PickupType.InStore ? "text-white" : "text-secondary")"
+                                style="@(pickupType == Models.PickupType.InStore ? "background-color: #ff6b81; border: 2px solid #ff6b81;" : "background-color: white; border: 2px solid #f8d7da;")"
+                                @onclick="() => TogglePickupType(Models.PickupType.InStore)">
+                            到店自取
+                        </button>
+
+                        <!-- 外卖配送按钮 -->
+                        <button type="button"
+                                class="btn w-50 rounded-pill @(pickupType == Models.PickupType.Delivery ? "text-white" : "text-secondary")"
+                                style="@(pickupType == Models.PickupType.Delivery ? "background-color: #ff6b81; border: 2px solid #ff6b81;" : "background-color: white; border: 2px solid #f8d7da;")"
+                                @onclick="() => TogglePickupType(Models.PickupType.Delivery)">
+                            外卖配送
+                        </button>
+                    </div>
+
+                    <!-- 外卖选中的话显示地址输入 -->
+                    @if (pickupType == Models.PickupType.Delivery)
+                    {
+                        <div class="mt-3">
+                            <div class="mb-2">
+                                <label class="form-label small text-muted fw-bold">配送地址</label>
+                                <input type="text" class="form-control border-0 shadow-sm" @bind="deliveryAddress" placeholder="请输入详细地址" />
+                            </div>
+                            <div>
+                                <label class="form-label small text-muted fw-bold">联系电话</label>
+                                <input type="text" class="form-control border-0 shadow-sm" @bind="deliveryPhone" placeholder="请输入手机号" />
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <!-- 3. 备注 -->
+            <div class="card border-0 shadow-sm mb-4" style="border-radius: 16px;">
+                <div class="card-body p-4">
+                    <h5 class="fw-bold mb-3" style="color: #ff6b81;">✏️ 订单备注</h5>
+                    <textarea class="form-control border-0 shadow-sm" @bind="notes" rows="2" placeholder="少冰、去糖等特殊要求..."></textarea>
+                </div>
+            </div>
+
+            <!-- 4. 提交按钮 -->
+            <button class="btn btn-danger w-100 rounded-pill py-3 fw-bold fs-5 shadow-sm" @onclick="PlaceOrder" style="background-color: #ff6b81; border-color: #ff6b81;">
+                @(isProcessing ? "正在生成订单..." : "提交订单")
+            </button>
+
+            @if (isProcessing)
+            {
+                <div class="text-center mt-3">
+                    <div class="spinner-border text-danger" role="status" style="width: 1.5rem; height: 1.5rem;"></div>
+                </div>
+            }
+        }
+        else
+        {
+            <div class="text-center py-5 bg-white rounded-3 shadow-sm" style="max-width: 400px; margin: 30px auto;">
+                <div style="font-size: 4rem;">🛒</div>
+                <p class="text-muted mt-3">购物车空空如也</p>
+                <a href=" " class="btn btn-primary rounded-pill px-4" style="background-color: #ff6b81; border-color: #ff6b81;">去选购</a>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private Models.Cart cart = new();
+    private List<Models.Topping> toppings = [];
+    private Models.PickupType pickupType = Models.PickupType.InStore;
+    private string deliveryAddress = "";
+    private string deliveryPhone = "";
+    private string notes = "";
+    private bool isProcessing = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        cart = CartService.GetCart();
+        toppings = await DrinkService.GetToppings();
+    }
+
+    // 获取加料名称
+    private string GetToppingNames(List<int> toppingIds)
+    {
+        var names = toppingIds.Select(id => toppings.FirstOrDefault(t => t.Id == id)?.Name).Where(n => n != null);
+        return string.Join(", ", names) ?? "无";
+    }
+
+    // 计算总价
+    private decimal totalAmount => CartService.GetTotalAmount(toppings);
+
+    // 核心逻辑：点击取餐方式时切换状态，已选中则取消，未选中则选中
+    private async Task TogglePickupType(Models.PickupType type)
+    {
+        if (pickupType == type)
+        {
+            pickupType = Models.PickupType.InStore;
+        }
+        else
+        {
+            pickupType = type;
+        }
+        StateHasChanged();
+    }
+
+    // 提交订单
+    private async Task PlaceOrder()
+    {
+        if (isProcessing) return;
+
+        // 简单校验
+        if (pickupType == Models.PickupType.Delivery && (string.IsNullOrEmpty(deliveryAddress) || string.IsNullOrEmpty(deliveryPhone)))
+        {
+            return; // 实际项目中此处可加弹窗
+        }
+
+        isProcessing = true;
+        StateHasChanged();
+
+        try
+        {
+            var userId = await UserService.GetCurrentUserId();
+            if (userId == null || userId == 0)
+            {
+                NavigationManager.NavigateTo("/login");
+                return;
+            }
+
+            var orderItems = cart.Items.Select(item => new Models.OrderItem
+            {
+                DrinkId = item.DrinkId,
+                Drink = item.Drink,
+                Quantity = item.Quantity,
+                Price = item.Price,
+                SugarLevel = item.SugarLevel,
+                Temperature = item.Temperature,
+                ToppingIds = item.ToppingIds,
+                DrinkSpec = item.DrinkSpec
+            }).ToList();
+
+            var order = await OrderService.CreateOrder(
+                userId.Value,
+                pickupType,
+                orderItems,
+                string.IsNullOrWhiteSpace(deliveryAddress) ? null : deliveryAddress,
+                string.IsNullOrWhiteSpace(deliveryPhone) ? null : deliveryPhone,
+                string.IsNullOrWhiteSpace(notes) ? null : notes
+            );
+
+            CartService.ClearCart();
+            NavigationManager.NavigateTo($"/orders");
+        }
+        catch (Exception ex)
+        {
+            isProcessing = false;
+            StateHasChanged();
+            System.Diagnostics.Debug.WriteLine($"下单失败: {ex.Message}");
+        }
+    }
+}

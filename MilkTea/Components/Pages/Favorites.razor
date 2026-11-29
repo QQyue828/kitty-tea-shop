@@ -1,0 +1,107 @@
+@page "/favorites"
+@rendermode InteractiveServer
+@inject UserService UserService
+@inject DrinkService DrinkService
+@inject CartService CartService
+@inject NavigationManager NavigationManager
+
+<PageTitle>我的收藏</PageTitle>
+
+<div class="favorites-page">
+    <div class="favorites-container">
+        <h1 class="favorites-title">我的收藏</h1>
+
+        @if (favorites.Any())
+        {
+            <div class="favorites-grid">
+                @foreach (var favorite in favorites)
+                {
+                    <div class="favorites-card">
+                        <img src="@GetDrinkImage(favorite.DrinkId)" class="favorites-card-img" alt="@GetDrinkName(favorite.DrinkId)" />
+                        <div class="favorites-card-body">
+                            <h5 class="favorites-card-title">@GetDrinkName(favorite.DrinkId)</h5>
+                            <p class="favorites-card-desc">@GetDrinkDescription(favorite.DrinkId)</p>
+                            <p class="favorites-card-spec">
+                                常点: @favorite.PreferredSugar / @favorite.PreferredTemperature
+                            </p>
+                            <p class="favorites-card-price">¥@GetDrinkPrice(favorite.DrinkId)</p>
+                            <div class="favorites-card-actions">
+                                <button class="btn btn-outline-pink" @onclick="() => NavigateToDetail(favorite.DrinkId)">查看详情</button>
+                                <button class="btn btn-danger" @onclick="() => RemoveFavorite(favorite.DrinkId)">取消收藏</button>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="favorites-empty">
+                <div class="empty-icon">💔</div>
+                <p>你还没有收藏任何饮品</p>
+                <p class="empty-hint">去逛逛，把喜欢的饮品收藏起来吧！</p>
+                <button class="go-shop-btn" @onclick="GoToShop">去逛逛</button>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private List<Models.Favorite> favorites = [];
+    private Dictionary<int, Models.Drink> drinkCache = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadFavorites();
+    }
+
+    private async Task LoadFavorites()
+    {
+        var userId = await UserService.GetCurrentUserId();
+        if (userId.HasValue)
+        {
+            favorites = await UserService.GetFavorites(userId.Value);
+            await LoadDrinkCache();
+        }
+    }
+
+    private async Task LoadDrinkCache()
+    {
+        foreach (var fav in favorites)
+        {
+            if (!drinkCache.ContainsKey(fav.DrinkId))
+            {
+                var drink = await DrinkService.GetDrink(fav.DrinkId);
+                if (drink != null)
+                {
+                    drinkCache[fav.DrinkId] = drink;
+                }
+            }
+        }
+    }
+
+    private string GetDrinkImage(int drinkId) => drinkCache.TryGetValue(drinkId, out var d) ? d.ImageUrl : "";
+    private string GetDrinkName(int drinkId) => drinkCache.TryGetValue(drinkId, out var d) ? d.Name : "未知";
+    private string GetDrinkDescription(int drinkId) => drinkCache.TryGetValue(drinkId, out var d) ? d.Description : "";
+    private decimal GetDrinkPrice(int drinkId) => drinkCache.TryGetValue(drinkId, out var d) ? d.Price : 0;
+
+    private async void RemoveFavorite(int drinkId)
+    {
+        var userId = await UserService.GetCurrentUserId();
+        if (userId.HasValue)
+        {
+            await UserService.RemoveFavorite(userId.Value, drinkId);
+            await LoadFavorites();
+        }
+    }
+
+    private void NavigateToDetail(int drinkId)
+    {
+        NavigationManager.NavigateTo($"/drink/{drinkId}");
+    }
+
+    private void GoToShop()
+    {
+        NavigationManager.NavigateTo("/home");
+    }
+}

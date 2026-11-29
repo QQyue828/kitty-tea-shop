@@ -1,0 +1,309 @@
+@page "/order/{Id:int}"
+@rendermode InteractiveServer
+@inject OrderService OrderService
+@inject DrinkService DrinkService
+@inject UserService UserService
+@inject NavigationManager NavigationManager
+
+<PageTitle>订单详情</PageTitle>
+
+<div class="container mt-4">
+    @if (order != null)
+    {
+        <div class="card shadow-sm mb-4">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <h1 class="h4">订单详情</h1>
+                        <p class="text-muted text-sm">订单编号: #@order.OrderNumber</p>
+                    </div>
+                    <span class="badge order-status-badge fs-5 px-4 py-2">
+                        <span>@GetStatusEmoji(order.Status)</span>
+                        @GetStatusText(order.Status)
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <div class="card shadow-sm mb-4">
+            <div class="card-body">
+                <h3 class="h5 mb-4">📦 订单状态追踪</h3>
+                <div class="detail-timeline">
+                    @foreach (var step in GetOrderTimeline(order))
+                    {
+                        <div class="detail-timeline-item @(step.IsCurrent ? "current" : "") @(step.IsCompleted ? "completed" : "")">
+                            <div class="detail-timeline-dot">
+                                @step.Icon
+                            </div>
+                            <div class="detail-timeline-line"></div>
+                            <div class="detail-timeline-content">
+                                <div class="detail-timeline-title">@step.Title</div>
+                                @if (!string.IsNullOrEmpty(step.Time))
+                                {
+                                    <div class="detail-timeline-time">@step.Time</div>
+                                }
+                                @if (step.IsCurrent)
+                                {
+                                    <div class="detail-timeline-desc">当前状态</div>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="card shadow-sm mb-4">
+            <div class="card-body">
+                <h3 class="h5 mb-4">📝 订单信息</h3>
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="mb-3">
+                            <span class="text-muted">下单时间</span>
+                            <p class="font-weight-500">@order.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")</p>
+                        </div>
+                        <div class="mb-3">
+                            <span class="text-muted">取餐方式</span>
+                            <p class="font-weight-500">@(order.PickupType == Models.PickupType.InStore ? "到店自取" : "外卖配送")</p>
+                        </div>
+                        @if (order.PickupType == Models.PickupType.Delivery)
+                        {
+                            <div class="mb-3">
+                                <span class="text-muted">配送地址</span>
+                                <p class="font-weight-500">@order.DeliveryAddress</p>
+                            </div>
+                            <div class="mb-3">
+                                <span class="text-muted">联系电话</span>
+                                <p class="font-weight-500">@order.DeliveryPhone</p>
+                            </div>
+                        }
+                    </div>
+                    <div class="col-md-6">
+                        <div class="mb-3">
+                            <span class="text-muted">订单金额</span>
+                            <p class="font-weight-500 text-primary fs-4">¥@order.TotalAmount.ToString("F2")</p>
+                        </div>
+                        <div class="mb-3">
+                            <span class="text-muted">获得积分</span>
+                            <p class="font-weight-500">@order.PointsEarned 积分</p>
+                        </div>
+                        @if (!string.IsNullOrEmpty(order.Notes))
+                        {
+                            <div class="mb-3">
+                                <span class="text-muted">备注</span>
+                                <p class="font-weight-500">@order.Notes</p>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card shadow-sm mb-4">
+            <div class="card-body">
+                <h3 class="h5 mb-4">🧋 商品列表</h3>
+                <div class="space-y-3">
+                    @foreach (var item in order.Items)
+                    {
+                        <div class="d-flex align-items-center gap-3 p-3 bg-light rounded-lg">
+                            <img src="@item.Drink?.ImageUrl" style="width: 60px; height: 60px; object-fit: cover; border-radius: 8px;" />
+                            <div class="flex-grow-1">
+                                <div class="font-weight-600">@item.Drink?.Name</div>
+                                <div class="text-sm text-muted">
+                                    @item.DrinkSpec | 糖度: @item.SugarLevel | 温度: @item.Temperature
+                                </div>
+                                @if (!string.IsNullOrEmpty(item.ToppingNames))
+                                {
+                                    <div class="text-sm text-muted">加料: @item.ToppingNames</div>
+                                }
+                            </div>
+                            <div class="text-right">
+                                <div class="font-weight-600">x@item.Quantity</div>
+                                <div class="text-primary">¥@(item.Price * item.Quantity)</div>
+                            </div>
+                        </div>
+                    }
+                </div>
+                <div class="mt-4 pt-4 border-top d-flex justify-content-between align-items-center">
+                    <span class="text-muted">订单合计</span>
+                    <span class="text-primary font-bold fs-5">¥@order.TotalAmount.ToString("F2")</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex justify-content-between">
+            <button class="btn btn-secondary" @onclick="GoBack">返回</button>
+            <div class="d-flex gap-2">
+                @if (order.Status == Models.OrderStatus.Pending)
+                {
+                    <button class="btn btn-danger" @onclick="ShowCancelModal">取消订单</button>
+                }
+                @if (order.Status == Models.OrderStatus.Completed)
+                {
+                    <button class="btn btn-primary" @onclick="ConfirmPickup">确认取餐</button>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+<!-- 取消订单确认弹窗 -->
+@if (showCancelModal)
+{
+    <div class="modal-overlay" @onclick="CloseCancelModal">
+        <div class="modal-content" @onclick:stopPropagation>
+            <div class="modal-header">
+                <h3>取消订单确认</h3>
+                <button class="modal-close" @onclick="CloseCancelModal">×</button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-warning">
+                    <strong>⚠️ 警告：</strong>取消订单后将无法恢复！
+                </div>
+                <label class="form-label">取消原因（可选）</label>
+                <select class="form-select" @bind="cancelReason">
+                    <option value="">请选择取消原因</option>
+                    <option value="改变主意">改变主意</option>
+                    <option value="等待时间太长">等待时间太长</option>
+                    <option value="其他">其他</option>
+                </select>
+                @if (cancelReason == "其他")
+                {
+                    <input type="text" class="form-control mt-2" placeholder="请输入具体原因" @bind="customCancelReason" />
+                }
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseCancelModal">取消操作</button>
+                <button class="btn btn-danger" @onclick="ConfirmCancel">确认取消</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private Models.Order? order;
+    private bool showCancelModal = false;
+    private string cancelReason = "";
+    private string customCancelReason = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        order = await OrderService.GetOrder(Id);
+    }
+
+    private string GetStatusText(Models.OrderStatus status) => status switch
+    {
+        Models.OrderStatus.Pending => "待接单",
+        Models.OrderStatus.Accepted => "已接单",
+        Models.OrderStatus.Making => "制作中",
+        Models.OrderStatus.Completed => "可取餐",
+        Models.OrderStatus.PickedUp => "已取餐",
+        Models.OrderStatus.Delivered => "已送达",
+        Models.OrderStatus.Cancelled => "已取消",
+        _ => "未知"
+    };
+
+    private string GetStatusEmoji(Models.OrderStatus status) => status switch
+    {
+        Models.OrderStatus.Pending => "🟡",
+        Models.OrderStatus.Accepted => "🔵",
+        Models.OrderStatus.Making => "🔄",
+        Models.OrderStatus.Completed => "🟣",
+        Models.OrderStatus.PickedUp => "✅",
+        Models.OrderStatus.Delivered => "🚀",
+        Models.OrderStatus.Cancelled => "⚫",
+        _ => "❓"
+    };
+
+    private List<TimelineStep> GetOrderTimeline(Models.Order order)
+    {
+        var steps = new List<TimelineStep>
+        {
+            new TimelineStep { 
+                Title = "已下单", 
+                Icon = "✅", 
+                IsCompleted = true, 
+                IsCurrent = order.Status == Models.OrderStatus.Pending,
+                Time = order.CreatedAt.ToString("yyyy-MM-dd HH:mm")
+            },
+            new TimelineStep { 
+                Title = "已接单", 
+                Icon = "✅", 
+                IsCompleted = order.Status >= Models.OrderStatus.Accepted,
+                IsCurrent = order.Status == Models.OrderStatus.Accepted,
+                Time = order.Status >= Models.OrderStatus.Accepted ? order.UpdatedAt?.ToString("HH:mm") : ""
+            },
+            new TimelineStep { 
+                Title = "制作中", 
+                Icon = "🔄", 
+                IsCompleted = order.Status >= Models.OrderStatus.Making,
+                IsCurrent = order.Status == Models.OrderStatus.Making,
+                Time = order.Status >= Models.OrderStatus.Making ? order.UpdatedAt?.ToString("HH:mm") : ""
+            },
+            new TimelineStep { 
+                Title = "制作完成", 
+                Icon = "✅", 
+                IsCompleted = order.Status >= Models.OrderStatus.Completed,
+                IsCurrent = order.Status == Models.OrderStatus.Completed,
+                Time = order.Status >= Models.OrderStatus.Completed ? order.UpdatedAt?.ToString("HH:mm") : ""
+            },
+            new TimelineStep { 
+                Title = "已完成", 
+                Icon = "✅", 
+                IsCompleted = order.Status >= Models.OrderStatus.PickedUp,
+                IsCurrent = order.Status == Models.OrderStatus.PickedUp || order.Status == Models.OrderStatus.Delivered,
+                Time = order.Status >= Models.OrderStatus.PickedUp ? order.UpdatedAt?.ToString("HH:mm") : ""
+            }
+        };
+
+        if (order.Status == Models.OrderStatus.Cancelled)
+        {
+            steps.Add(new TimelineStep { Title = "已取消", Icon = "❌", IsCompleted = true, IsCurrent = true });
+        }
+
+        return steps;
+    }
+
+    private void ShowCancelModal()
+    {
+        cancelReason = "";
+        customCancelReason = "";
+        showCancelModal = true;
+    }
+
+    private void CloseCancelModal()
+    {
+        showCancelModal = false;
+        cancelReason = "";
+        customCancelReason = "";
+    }
+
+    private async Task ConfirmCancel()
+    {
+        await OrderService.UpdateOrderStatus(Id, Models.OrderStatus.Cancelled);
+        order = await OrderService.GetOrder(Id);
+        CloseCancelModal();
+    }
+
+    private async Task ConfirmPickup()
+    {
+        await OrderService.UpdateOrderStatus(Id, Models.OrderStatus.PickedUp);
+        order = await OrderService.GetOrder(Id);
+    }
+
+    private void GoBack()
+    {
+        NavigationManager.NavigateTo("/orders");
+    }
+
+    private class TimelineStep
+    {
+        public string Title { get; set; } = "";
+        public string Icon { get; set; } = "";
+        public bool IsCompleted { get; set; }
+        public bool IsCurrent { get; set; }
+        public string Time { get; set; } = "";
+    }
+}

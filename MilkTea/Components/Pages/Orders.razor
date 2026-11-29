@@ -1,0 +1,212 @@
+@page "/orders"
+@rendermode InteractiveServer
+@inject OrderService OrderService
+@inject UserService UserService
+@inject NavigationManager NavigationManager
+
+<PageTitle>我的订单</PageTitle>
+
+<div class="orders-page">
+    <div class="orders-container">
+        <h1 class="orders-title">我的订单</h1>
+
+        <div class="orders-filter">
+            <button class="btn @(selectedStatus == null ? "active" : "")" 
+                    @onclick="() => RefreshOrders(null)">全部</button>
+            <button class="btn @(selectedStatus == Models.OrderStatus.Pending ? "active" : "")" 
+                    @onclick="() => RefreshOrders(Models.OrderStatus.Pending)">待接单</button>
+            <button class="btn @(selectedStatus == Models.OrderStatus.Making ? "active" : "")" 
+                    @onclick="() => RefreshOrders(Models.OrderStatus.Making)">制作中</button>
+            <button class="btn @(selectedStatus == Models.OrderStatus.Completed ? "active" : "")" 
+                    @onclick="() => RefreshOrders(Models.OrderStatus.Completed)">可取餐</button>
+            <button class="btn @(selectedStatus == Models.OrderStatus.PickedUp ? "active" : "")" 
+                    @onclick="() => RefreshOrders(Models.OrderStatus.PickedUp)">已取餐</button>
+            <button class="btn @(selectedStatus == Models.OrderStatus.Cancelled ? "active" : "")" 
+                    @onclick="() => RefreshOrders(Models.OrderStatus.Cancelled)">已取消</button>
+        </div>
+
+        @if (orders.Any())
+        {
+            <div class="orders-list">
+                @foreach (var order in orders)
+                {
+                    <div class="orders-card" @onclick="() => NavigateToOrder(order.Id)">
+                        <div class="orders-card-header">
+                            <div>
+                                <h5>订单编号: #@order.OrderNumber</h5>
+                                <p class="text-muted">下单时间: @order.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")</p>
+                            </div>
+                            <span class="orders-badge @GetStatusClass(order.Status)">
+                                <span>@GetStatusEmoji(order.Status)</span>
+                                @GetStatusText(order.Status)
+                            </span>
+                        </div>
+
+                        <div class="orders-card-body">
+                            <div class="orders-items">
+                                @foreach (var item in order.Items.Take(3))
+                                {
+                                    <span class="badge">
+                                        @item.Drink?.Name x@item.Quantity
+                                    </span>
+                                }
+                                @if (order.Items.Count > 3)
+                                {
+                                    <span class="badge">+@(order.Items.Count - 3)种商品</span>
+                                }
+                            </div>
+
+                            <div class="orders-timeline">
+                                @foreach (var step in GetOrderTimeline(order))
+                                {
+                                    <div class="orders-timeline-item @(step.IsCurrent ? "current" : "") @(step.IsCompleted ? "completed" : "")">
+                                        <div class="orders-timeline-dot">
+                                            @step.Icon
+                                        </div>
+                                        <div class="orders-timeline-content">
+                                            <div class="orders-timeline-title">@step.Title</div>
+                                            @if (!string.IsNullOrEmpty(step.Time))
+                                            {
+                                                <div class="orders-timeline-time">@step.Time</div>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="orders-card-footer">
+                            <span class="text-muted">共 @order.Items.Sum(i => i.Quantity) 杯</span>
+                            <span class="total-price">¥@order.TotalAmount.ToString("F2")</span>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="orders-empty">
+                <div class="empty-icon">📭</div>
+                <p>暂无订单</p>
+                <button class="go-shop-btn" @onclick="GoHome">去选购</button>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private List<Models.Order> orders = [];
+    private Models.OrderStatus? selectedStatus;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshOrders(selectedStatus);
+    }
+
+    private async Task RefreshOrders(Models.OrderStatus? status)
+    {
+        selectedStatus = status;
+        var userId = await UserService.GetCurrentUserId();
+        orders = await OrderService.GetOrders(userId ?? 0, status);
+    }
+
+    private string GetStatusText(Models.OrderStatus status) => status switch
+    {
+        Models.OrderStatus.Pending => "待接单",
+        Models.OrderStatus.Accepted => "已接单",
+        Models.OrderStatus.Making => "制作中",
+        Models.OrderStatus.Completed => "可取餐",
+        Models.OrderStatus.PickedUp => "已取餐",
+        Models.OrderStatus.Delivered => "已送达",
+        Models.OrderStatus.Cancelled => "已取消",
+        _ => "未知"
+    };
+
+    private string GetStatusEmoji(Models.OrderStatus status) => status switch
+    {
+        Models.OrderStatus.Pending => "🟡",
+        Models.OrderStatus.Accepted => "🔵",
+        Models.OrderStatus.Making => "🔄",
+        Models.OrderStatus.Completed => "🟣",
+        Models.OrderStatus.PickedUp => "✅",
+        Models.OrderStatus.Delivered => "🚀",
+        Models.OrderStatus.Cancelled => "⚫",
+        _ => "❓"
+    };
+
+    private string GetStatusClass(Models.OrderStatus status) => status switch
+    {
+        Models.OrderStatus.Pending => "pending",
+        Models.OrderStatus.Accepted => "pending",
+        Models.OrderStatus.Making => "making",
+        Models.OrderStatus.Completed => "completed",
+        Models.OrderStatus.PickedUp => "picked-up",
+        Models.OrderStatus.Delivered => "picked-up",
+        Models.OrderStatus.Cancelled => "cancelled",
+        _ => "pending"
+    };
+
+    private List<TimelineStep> GetOrderTimeline(Models.Order order)
+    {
+        var steps = new List<TimelineStep>
+        {
+            new TimelineStep { 
+                Title = "已下单", 
+                Icon = "✅", 
+                IsCompleted = true, 
+                IsCurrent = order.Status == Models.OrderStatus.Pending,
+                Time = order.CreatedAt.ToString("HH:mm")
+            },
+            new TimelineStep { 
+                Title = "已接单", 
+                Icon = "✅", 
+                IsCompleted = order.Status >= Models.OrderStatus.Accepted,
+                IsCurrent = order.Status == Models.OrderStatus.Accepted
+            },
+            new TimelineStep { 
+                Title = "制作中", 
+                Icon = "🔄", 
+                IsCompleted = order.Status >= Models.OrderStatus.Making,
+                IsCurrent = order.Status == Models.OrderStatus.Making
+            },
+            new TimelineStep { 
+                Title = "制作完成", 
+                Icon = "✅", 
+                IsCompleted = order.Status >= Models.OrderStatus.Completed,
+                IsCurrent = order.Status == Models.OrderStatus.Completed
+            },
+            new TimelineStep { 
+                Title = "已完成", 
+                Icon = "✅", 
+                IsCompleted = order.Status >= Models.OrderStatus.PickedUp,
+                IsCurrent = order.Status == Models.OrderStatus.PickedUp || order.Status == Models.OrderStatus.Delivered
+            }
+        };
+
+        if (order.Status == Models.OrderStatus.Cancelled)
+        {
+            steps.Add(new TimelineStep { Title = "已取消", Icon = "❌", IsCompleted = true, IsCurrent = true });
+        }
+
+        return steps;
+    }
+
+    private void NavigateToOrder(int orderId)
+    {
+        NavigationManager.NavigateTo($"/order/{orderId}");
+    }
+
+    private void GoHome()
+    {
+        NavigationManager.NavigateTo("/");
+    }
+
+    private class TimelineStep
+    {
+        public string Title { get; set; } = "";
+        public string Icon { get; set; } = "";
+        public bool IsCompleted { get; set; }
+        public bool IsCurrent { get; set; }
+        public string Time { get; set; } = "";
+    }
+}

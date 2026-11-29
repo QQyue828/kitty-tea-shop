@@ -1,0 +1,59 @@
+@page "/recommendations"
+@rendermode InteractiveServer
+@inject DrinkService DrinkService
+@inject UserService UserService
+@inject NavigationManager NavigationManager
+
+<PageTitle>智能推荐</PageTitle>
+
+<div class="recommendations-page">
+    <div class="recommendations-container">
+        <h1 class="recommendations-title">为你推荐</h1>
+        <p class="recommendations-subtitle">基于您的口味偏好和购买历史</p>
+
+        <div class="recommendations-grid">
+            @foreach (var drink in recommendations)
+            {
+                <div class="recommendations-card">
+                    <img src="@drink.ImageUrl" class="recommendations-card-img" alt="@drink.Name" />
+                    <div class="recommendations-card-body">
+                        <h5 class="recommendations-card-title">@drink.Name</h5>
+                        <p class="recommendations-card-desc">@drink.Description</p>
+                        <p class="recommendations-card-price">¥@drink.Price</p>
+                        <div class="recommendations-card-actions">
+                            <button class="btn" @onclick="() => NavigateToDetail(drink.Id)">查看详情</button>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+
+        @if (!recommendations.Any())
+        {
+            <div class="recommendations-empty">
+                <p>暂无推荐，请先选购饮品</p>
+                <button class="go-shop-btn" @onclick="GoHome">去选购</button>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private List<Models.Drink> recommendations = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var userId = await UserService.GetCurrentUserId();
+        recommendations = await DrinkService.GetRecommendations(userId ?? 0);
+    }
+
+    private void NavigateToDetail(int drinkId)
+    {
+        NavigationManager.NavigateTo($"/drink/{drinkId}");
+    }
+
+    private void GoHome()
+    {
+        NavigationManager.NavigateTo("/");
+    }
+}

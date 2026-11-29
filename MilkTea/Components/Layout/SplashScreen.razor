@@ -1,0 +1,53 @@
+@inject NavigationManager NavigationManager
+
+<div class="splash-container" @class="{ 'fade-out': isFading }">
+    <div class="splash-content">
+        <div class="logo-wrapper">
+            <div class="cup-icon">
+                <div class="cup-body">
+                    <div class="cup-handle"></div>
+                    <div class="tea-liquid"></div>
+                    <div class="tea-surface">
+                        <div class="bubble bubble-1"></div>
+                        <div class="bubble bubble-2"></div>
+                        <div class="bubble bubble-3"></div>
+                    </div>
+                    <div class="pearls">
+                        <div class="pearl pearl-1"></div>
+                        <div class="pearl pearl-2"></div>
+                        <div class="pearl pearl-3"></div>
+                        <div class="pearl pearl-4"></div>
+                    </div>
+                </div>
+                <div class="cup-lid">
+                    <div class="lid-straw"></div>
+                </div>
+            </div>
+        </div>
+        <div class="brand-text">
+            <h1 class="brand-name">Kitty奶茶</h1>
+            <p class="brand-slogan">一杯暖心，无限甜蜜</p>
+        </div>
+        <div class="loading-bar">
+            <div class="progress"></div>
+        </div>
+        <div class="loading-text">正在加载...</div>
+    </div>
+</div>
+
+@code {
+    private bool isFading = false;
+
+    protected override void OnInitialized()
+    {
+        StartSplashAnimation();
+    }
+
+    private async void StartSplashAnimation()
+    {
+        await Task.Delay(2800);
+        isFading = true;
+        await Task.Delay(500);
+        NavigationManager.NavigateTo("/home");
+    }
+}
